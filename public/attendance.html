@@ -210,6 +210,11 @@
         cursor:not-allowed
     }
 
+    /* छुट्टी वाले Batch में पहले से लगी Present पूरी साफ दिखती है, बस बदली नहीं जा सकती */
+    .att-row.mark.locked{
+        cursor:default
+    }
+
     .att-box{
         flex:none;
         width:28px;
@@ -642,7 +647,7 @@ function rowHTML(batch, bi, student, si, holiday) {
 
   if (markMode) {
     return `
-        <div class="student att-row mark ${ present ? "present" : "" } ${ holiday ? "disabled" : "" }"
+        <div class="student att-row mark ${ present ? "present" : "" } ${ holiday && !present ? "disabled" : "" } ${ holiday ? "locked" : "" }"
              data-act="toggle" data-bi="${ bi }" data-si="${ si }">
             <span class="att-box">${ present ? "✓" : "" }</span>
             <span class="serial">${ si + 1 }.</span>
@@ -681,7 +686,7 @@ function cardHTML(bi) {
             <div class="batch-time">${ formatTime(batch.time) }</div>
             ${ tools }
         </div>
-        ${ holiday ? `<div class="att-holiday-banner">🎉 ${ esc(holiday.label) }</div>` : "" }
+        ${ holiday ? `<div class="att-holiday-banner">🎉 ${ esc(holiday.label) }${ presentNow ? ` · उपस्थित बच्चे: ${ presentNow }` : "" }</div>` : "" }
         <div class="students">${ rows }</div>
     </div>`;
 }
@@ -714,7 +719,7 @@ function renderSummary() {
         <span class="att-chip present">उपस्थित <b>${ present }</b></span>
         <span class="att-chip absent">अनुपस्थित <b>${ absent }</b></span>
         <span class="att-chip">कुल <b>${ present + absent }</b></span>
-        ${ offStudents ? `<span class="att-chip off">छुट्टी वाले Batch के ${ offStudents } बच्चे गिनती में नहीं</span>` : "" }`;
+        ${ offStudents ? `<span class="att-chip off">छुट्टी वाले Batch के बाकी ${ offStudents } बच्चे गिनती में नहीं</span>` : "" }`;
 }
 
 function renderGrid() {
