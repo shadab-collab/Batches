@@ -271,10 +271,10 @@ async function openAttendanceCalendar() {
   const firstWeekday = new Date(y, m - 1, 1).getDay();
 
   const cells = [];
-  for (let i = 0; i < firstWeekday; i++) {
-    cells.push(`<div class="att-cal-cell empty"></div>`);
-  }
-  days.forEach(day => {
+  /* खाली cells (महीने की शुरुआत से पहले वाले दिन) अब बनाए ही नहीं जाते —
+     खाली div grid की पहली row को लंबा कर देता था। इसके बजाय महीने की
+     पहली तारीख को सही weekday वाले column से शुरू करवाया जाता है। */
+  days.forEach((day, idx) => {
     let mark = "";
     if (day.state === "present") {
       mark = `<div class="mark">✓</div>`;
@@ -285,7 +285,8 @@ async function openAttendanceCalendar() {
     } else if (day.state === "leave") {
       mark = `<div class="att-cal-lv">अवकाश</div>`;
     }
-    cells.push(`<div class="att-cal-cell ${ day.state }"><div class="att-cal-in"><div>${ day.d }</div>${ mark }</div></div>`);
+    const startStyle = (idx === 0 && firstWeekday > 0) ? ` style="grid-column-start:${ firstWeekday + 1 }"` : "";
+    cells.push(`<div class="att-cal-cell ${ day.state }"${ startStyle }><div class="att-cal-in"><div>${ day.d }</div>${ mark }</div></div>`);
   });
 
   document.getElementById("attCalendarPaper").innerHTML = `
