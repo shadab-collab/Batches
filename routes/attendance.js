@@ -13,6 +13,10 @@ function requireMongo(req, res, next) {
 }
 router.use(requireMongo);
 
+// पुराने records में status ही नहीं है — वो Present माने जाते हैं, इसलिए
+// "present" का मतलब हर जगह: status "leave" नहीं है।
+const NOT_LEAVE = { $ne: "leave" };
+
 /* =====================================================
    MARK PRESENT
    POST /api/attendance/mark
@@ -26,15 +30,40 @@ router.post("/mark", async (req, res) => {
     return res.status(400).json({ success: false, message: "studentId और date ज़रूरी हैं" });
   }
   try {
+    // पहले अवकाश लगा हो तो वो Present में बदल जाता है; पहले से Present हो तो कुछ नहीं बदलता
     await Attendance.findOneAndUpdate(
       { studentId, date },
-      { $setOnInsert: { studentId, date, batchId: batchId || "" } },
+      { $set: { status: "present" }, $setOnInsert: { batchId: batchId || "" } },
       { upsert: true }
     );
     res.json({ success: true });
   } catch (error) {
     console.error(error);
     res.status(500).json({ success: false, message: "Mark नहीं हो सका" });
+  }
+});
+
+/* =====================================================
+   LEAVE / अवकाश — बच्चे ने बोलकर छुट्टी ली: उस दिन Absent नहीं गिना जाता
+   POST /api/attendance/leave
+   body: { studentId, batchId, date }
+   (पहले Present लगा हो तो वो अवकाश में बदल जाता है; हटाने के लिए /unmark)
+===================================================== */
+router.post("/leave", async (req, res) => {
+  const { studentId, batchId, date } = req.body;
+  if (!studentId || !date) {
+    return res.status(400).json({ success: false, message: "studentId और date ज़रूरी हैं" });
+  }
+  try {
+    await Attendance.findOneAndUpdate(
+      { studentId, date },
+      { $set: { status: "leave" }, $setOnInsert: { batchId: batchId || "" } },
+      { upsert: true }
+    );
+    res.json({ success: true });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ success: false, message: "अवकाश नहीं लग सका" });
   }
 });
 
@@ -65,7 +94,11 @@ router.post("/unmark", async (req, res) => {
 router.get("/on/:date", async (req, res) => {
   try {
     const rows = await Attendance.find({ date: req.params.date }).lean();
-    res.json({ success: true, studentIds: rows.map(r => r.studentId) });
+    res.json({
+      success: true,
+      studentIds: rows.filter(r => r.status !== "leave").map(r => r.studentId),
+      leaveIds: rows.filter(r => r.status === "leave").map(r => r.studentId)
+    });
   } catch (error) {
     console.error(error);
     res.status(500).json({ success: false, message: "Load नहीं हो सका" });
@@ -80,7 +113,7 @@ router.get("/on/:date", async (req, res) => {
 router.get("/month-counts/:yearMonth", async (req, res) => {
   try {
     const { yearMonth } = req.params;
-    const rows = await Attendance.find({ date: { $regex: `^${ yearMonth }` } }).lean();
+    const rows = await Attendance.find({ date: { $regex: `^${ yearMonth }` }, status: NOT_LEAVE }).lean();
     const counts = {};
     rows.forEach(r => {
       counts[r.studentId] = (counts[r.studentId] || 0) + 1;
@@ -103,9 +136,9 @@ router.get("/student/:studentId/info", async (req, res) => {
   try {
     const { studentId } = req.params;
     const [first, last, total] = await Promise.all([
-      Attendance.findOne({ studentId }).sort({ date: 1 }).lean(),
-      Attendance.findOne({ studentId }).sort({ date: -1 }).lean(),
-      Attendance.countDocuments({ studentId })
+      Attendance.findOne({ studentId, status: NOT_LEAVE }).sort({ date: 1 }).lean(),
+      Attendance.findOne({ studentId, status: NOT_LEAVE }).sort({ date: -1 }).lean(),
+      Attendance.countDocuments({ studentId, status: NOT_LEAVE })
     ]);
     res.json({
       success: true,
@@ -129,7 +162,11 @@ router.get("/student/:studentId/:yearMonth", async (req, res) => {
   try {
     const { studentId, yearMonth } = req.params;
     const rows = await Attendance.find({ studentId, date: { $regex: `^${ yearMonth }` } }).lean();
-    res.json({ success: true, dates: rows.map(r => r.date).sort() });
+    res.json({
+      success: true,
+      dates: rows.filter(r => r.status !== "leave").map(r => r.date).sort(),
+      leaveDates: rows.filter(r => r.status === "leave").map(r => r.date).sort()
+    });
   } catch (error) {
     console.error(error);
     res.status(500).json({ success: false, message: "Load नहीं हो सका" });
@@ -153,7 +190,7 @@ router.post("/mark-many", async (req, res) => {
       .map(item => ({
         updateOne: {
           filter: { studentId: item.studentId, date },
-          update: { $setOnInsert: { studentId: item.studentId, date, batchId: item.batchId || "" } },
+          update: { $setOnInsert: { batchId: item.batchId || "", status: "present" } },
           upsert: true
         }
       }));

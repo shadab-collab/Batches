@@ -1392,6 +1392,7 @@ button{
 
 .att-stat.green b{ color:#2e7d32 }
 .att-stat.red b{ color:#c62828 }
+.att-stat.amber b{ color:#b45309 }
 
 #attCalendarPaper{
     background:#fff;
@@ -1411,13 +1412,21 @@ button{
     margin-bottom:10px
 }
 
+/* Calendar की cells हर महीने एक जैसी छोटी रहें, इसके लिए:
+   - minmax(0,1fr): 7 कॉलम हमेशा उपलब्ध चौड़ाई में बंटते हैं, किसी cell की सामग्री
+     उन्हें चौड़ा नहीं कर सकती (दिसंबर जैसे महीने में पहले cells बहुत बड़े हो जाते थे)
+   - cell का चौकोर आकार aspect-ratio से नहीं, ::before के padding-top:100% से बनता है,
+     और अंदर की सामग्री absolute है — यानी सामग्री cell का आकार तय कर ही नहीं सकती */
 .att-cal-grid{
     display:grid;
-    grid-template-columns:repeat(7,1fr);
-    gap:4px
+    grid-template-columns:repeat(7,minmax(0,1fr));
+    gap:4px;
+    width:100%;
+    box-sizing:border-box
 }
 
 .att-cal-dow{
+    min-width:0;
     text-align:center;
     font-size:12px;
     font-weight:700;
@@ -1426,15 +1435,32 @@ button{
 }
 
 .att-cal-cell{
-    aspect-ratio:1/1;
+    position:relative;
+    min-width:0;
+    box-sizing:border-box;
     border:1px solid #e3e3e3;
     border-radius:8px;
+    font-size:12px;
+    color:#444;
+    overflow:hidden
+}
+
+.att-cal-cell::before{
+    content:"";
+    display:block;
+    padding-top:100%
+}
+
+.att-cal-in{
+    position:absolute;
+    top:0;
+    right:0;
+    bottom:0;
+    left:0;
     display:flex;
     flex-direction:column;
     align-items:center;
-    justify-content:center;
-    font-size:12px;
-    color:#444
+    justify-content:center
 }
 
 .att-cal-cell .mark{
@@ -1448,6 +1474,8 @@ button{
 .att-cal-cell.absent{ background:#ffebee }
 .att-cal-cell.absent .mark{ color:#c62828 }
 .att-cal-cell.holiday{ background:#eceff1; color:#78909c }
+.att-cal-cell.leave{ background:#fff4d6 }
+.att-cal-cell.leave .att-cal-lv{ color:#b45309; font-size:9px; font-weight:700 }
 .att-cal-cell.empty{ border:none }
 
 .att-cal-legend{

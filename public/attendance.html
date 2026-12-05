@@ -173,6 +173,58 @@
         border-radius:6px
     }
 
+    .att-row.leave{
+        background:#fff4d6
+    }
+
+    .att-leave-btn{
+        flex:none;
+        width:26px;
+        height:26px;
+        border-radius:50%;
+        border:1.5px solid #c9a24a;
+        background:#fff;
+        color:#b45309;
+        font-size:13px;
+        font-weight:700;
+        padding:0;
+        line-height:1;
+        cursor:pointer
+    }
+
+    .att-row.leave .att-leave-btn{
+        background:#f59e0b;
+        border-color:#f59e0b;
+        color:#fff
+    }
+
+    .att-leave-tag{
+        flex:none;
+        width:20px;
+        height:20px;
+        border-radius:50%;
+        background:#f59e0b;
+        color:#fff;
+        font-size:11px;
+        font-weight:700;
+        display:flex;
+        align-items:center;
+        justify-content:center
+    }
+
+    .att-chip.leave{
+        color:#b45309;
+        border-color:#f3d19e;
+        background:#fff8ec
+    }
+
+    .att-mark-hint{
+        text-align:center;
+        font-size:12.5px;
+        color:#666;
+        padding:0 14px 8px
+    }
+
     .att-row.present{
         background:#e8f5e9
     }
@@ -412,6 +464,7 @@
 <div id="status">लोड हो रहा है...</div>
 
 <div class="att-summary" id="daySummary"></div>
+<div class="att-mark-hint" id="markHint" style="display:none;">✓ = उपस्थित &nbsp;·&nbsp; <b>अ</b> = अवकाश (बच्चे ने बोलकर छुट्टी ली — Absent नहीं गिना जाएगा)</div>
 
 <div class="batch-grid" id="attGrid"></div>
 
@@ -450,6 +503,7 @@ let weeklyByBatch = {};      // batchKey -> 0..6
 let festivals = [];          // [{ date, label }]
 let selectedDate = "";
 let presentSet = new Set();  // चुनी हुई तारीख पर Present के studentId
+let leaveSet = new Set();    // चुनी हुई तारीख पर अवकाश (बोलकर छुट्टी) वाले studentId
 let monthCounts = {};        // studentId -> इस महीने की Present-गिनती
 let markMode = false;
 
@@ -558,6 +612,7 @@ async function loadDay() {
     return;
   }
   presentSet = new Set(onRes.success ? onRes.studentIds : []);
+  leaveSet = new Set(onRes.success ? (onRes.leaveIds || []) : []);
   monthCounts = cntRes.success ? cntRes.counts : {};
 }
 
@@ -626,6 +681,7 @@ function onModeChange() {
   markMode = document.getElementById("modeSwitch").checked;
   document.getElementById("lblCount").classList.toggle("on", !markMode);
   document.getElementById("lblMark").classList.toggle("on", markMode);
+  document.getElementById("markHint").style.display = markMode ? "" : "none";
   renderGrid();
 }
 
@@ -642,23 +698,27 @@ function renderAll() {
 
 function rowHTML(batch, bi, student, si, holiday) {
   const present = presentSet.has(student.id);
+  const leave = leaveSet.has(student.id);
   const count = monthCounts[student.id] || 0;
   const name = `${ esc(student.name) }${ student.identity ? ` <span class="student-identity">(${ esc(student.identity) })</span>` : "" }`;
 
   if (markMode) {
+    const dim = holiday && !present && !leave;
     return `
-        <div class="student att-row mark ${ present ? "present" : "" } ${ holiday && !present ? "disabled" : "" } ${ holiday ? "locked" : "" }"
+        <div class="student att-row mark ${ present ? "present" : "" } ${ leave ? "leave" : "" } ${ dim ? "disabled" : "" } ${ holiday ? "locked" : "" }"
              data-act="toggle" data-bi="${ bi }" data-si="${ si }">
             <span class="att-box">${ present ? "✓" : "" }</span>
             <span class="serial">${ si + 1 }.</span>
             <span class="att-name">${ name }</span>
+            ${ holiday ? "" : `<button class="att-leave-btn" title="अवकाश (बोलकर छुट्टी)" data-act="leave" data-bi="${ bi }" data-si="${ si }">अ</button>` }
         </div>`;
   }
 
   return `
-        <div class="student att-row ${ present ? "present" : "" }">
+        <div class="student att-row ${ present ? "present" : "" } ${ leave ? "leave" : "" }">
             <span class="serial">${ si + 1 }.</span>
             <span class="att-name">${ name }</span>
+            ${ leave ? `<span class="att-leave-tag" title="अवकाश">अ</span>` : "" }
             <span class="att-count ${ count ? "" : "zero" }">${ count }</span>
         </div>`;
 }
@@ -702,12 +762,15 @@ function renderSummary() {
   }
   let present = 0;
   let absent = 0;
+  let onLeave = 0;
   let offStudents = 0;
   batches.forEach(batch => {
     const off = holidayInfo(batch, selectedDate);
     (batch.students || []).forEach(student => {
       if (presentSet.has(student.id)) {
         present++;
+      } else if (leaveSet.has(student.id)) {
+        onLeave++;
       } else if (off) {
         offStudents++;
       } else {
@@ -718,6 +781,7 @@ function renderSummary() {
   box.innerHTML = `
         <span class="att-chip present">उपस्थित <b>${ present }</b></span>
         <span class="att-chip absent">अनुपस्थित <b>${ absent }</b></span>
+        ${ onLeave ? `<span class="att-chip leave">अवकाश <b>${ onLeave }</b></span>` : "" }
         <span class="att-chip">कुल <b>${ present + absent }</b></span>
         ${ offStudents ? `<span class="att-chip off">छुट्टी वाले Batch के बाकी ${ offStudents } बच्चे गिनती में नहीं</span>` : "" }`;
 }
@@ -742,7 +806,42 @@ function renderCard(bi) {
 
 /* ---------- mark / unmark ---------- */
 
-async function toggleStudent(bi, si) {
+/* एक बच्चे की उस दिन की स्थिति: "present" | "leave" (अवकाश) | null (कुछ दर्ज नहीं) */
+function statusOf(sid) {
+  return presentSet.has(sid) ? "present" : (leaveSet.has(sid) ? "leave" : null);
+}
+
+/* screen की स्थिति (और महीने की Present-गिनती) बदलता है — गिनती सिर्फ Present से बढ़ती-घटती है,
+   अवकाश से नहीं */
+function applyStatus(sid, status) {
+  const wasPresent = presentSet.has(sid);
+  presentSet.delete(sid);
+  leaveSet.delete(sid);
+  if (status === "present") {
+    presentSet.add(sid);
+  }
+  if (status === "leave") {
+    leaveSet.add(sid);
+  }
+  if (status === "present" && !wasPresent) {
+    monthCounts[sid] = (monthCounts[sid] || 0) + 1;
+  }
+  if (status !== "present" && wasPresent) {
+    monthCounts[sid] = Math.max(0, (monthCounts[sid] || 1) - 1);
+  }
+}
+
+async function saveStatus(batch, sid, status, date) {
+  if (status === null) {
+    await postJSON("/api/attendance/unmark", { studentId: sid, date });
+  } else if (status === "present") {
+    await postJSON("/api/attendance/mark", { studentId: sid, batchId: batchKey(batch), date });
+  } else {
+    await postJSON("/api/attendance/leave", { studentId: sid, batchId: batchKey(batch), date });
+  }
+}
+
+async function changeStatus(bi, si, pickNext) {
   const batch = batches[bi];
   const student = batch && batch.students[si];
   if (!student || holidayInfo(batch, selectedDate)) {
@@ -750,37 +849,32 @@ async function toggleStudent(bi, si) {
   }
   const date = selectedDate;
   const sid = student.id;
-  const wasPresent = presentSet.has(sid);
+  const prev = statusOf(sid);
+  const next = pickNext(prev);
 
   // पहले screen बदलो (तुरंत दिखे), फिर server — fail हो तो वापस पलट दो
-  if (wasPresent) {
-    presentSet.delete(sid);
-    monthCounts[sid] = Math.max(0, (monthCounts[sid] || 1) - 1);
-  } else {
-    presentSet.add(sid);
-    monthCounts[sid] = (monthCounts[sid] || 0) + 1;
-  }
+  applyStatus(sid, next);
   renderCard(bi);
 
   try {
-    if (wasPresent) {
-      await postJSON("/api/attendance/unmark", { studentId: sid, date });
-    } else {
-      await postJSON("/api/attendance/mark", { studentId: sid, batchId: batchKey(batch), date });
-    }
+    await saveStatus(batch, sid, next, date);
   } catch (error) {
     if (date === selectedDate) {
-      if (wasPresent) {
-        presentSet.add(sid);
-        monthCounts[sid] = (monthCounts[sid] || 0) + 1;
-      } else {
-        presentSet.delete(sid);
-        monthCounts[sid] = Math.max(0, (monthCounts[sid] || 1) - 1);
-      }
+      applyStatus(sid, prev);
       renderCard(bi);
     }
     alert("Attendance save नहीं हो सकी। इंटरनेट चेक करें।");
   }
+}
+
+/* tick-box: उपस्थित लगाओ / हटाओ (अवकाश लगा हो तो वो उपस्थित में बदल जाता है) */
+function toggleStudent(bi, si) {
+  return changeStatus(bi, si, prev => (prev === "present" ? null : "present"));
+}
+
+/* "अ" बटन: बच्चे ने बोलकर छुट्टी ली — अवकाश लगाओ / हटाओ (Absent नहीं गिना जाता) */
+function toggleLeave(bi, si) {
+  return changeStatus(bi, si, prev => (prev === "leave" ? null : "leave"));
 }
 
 async function markAll(bi) {
@@ -789,15 +883,13 @@ async function markAll(bi) {
     return;
   }
   const date = selectedDate;
-  const pending = (batch.students || []).filter(s => !presentSet.has(s.id));
+  // जिनकी कुछ भी दर्ज नहीं है सिर्फ उन्हें — अवकाश वाले बच्चे नहीं बदलते
+  const pending = (batch.students || []).filter(s => statusOf(s.id) === null);
   if (!pending.length) {
     return;
   }
 
-  pending.forEach(s => {
-    presentSet.add(s.id);
-    monthCounts[s.id] = (monthCounts[s.id] || 0) + 1;
-  });
+  pending.forEach(s => applyStatus(s.id, "present"));
   renderCard(bi);
 
   try {
@@ -807,10 +899,7 @@ async function markAll(bi) {
     });
   } catch (error) {
     if (date === selectedDate) {
-      pending.forEach(s => {
-        presentSet.delete(s.id);
-        monthCounts[s.id] = Math.max(0, (monthCounts[s.id] || 1) - 1);
-      });
+      pending.forEach(s => applyStatus(s.id, null));
       renderCard(bi);
     }
     alert("Attendance save नहीं हो सकी। इंटरनेट चेक करें।");
@@ -825,6 +914,8 @@ document.getElementById("attGrid").addEventListener("click", e => {
   const bi = Number(target.dataset.bi);
   if (target.dataset.act === "all") {
     markAll(bi);
+  } else if (target.dataset.act === "leave") {
+    toggleLeave(bi, Number(target.dataset.si));
   } else if (target.dataset.act === "toggle") {
     toggleStudent(bi, Number(target.dataset.si));
   }

@@ -76,7 +76,8 @@ async function fetchStudentMonthDates(studentId, ym) {
   if (!data.success) {
     throw new Error("load failed");
   }
-  return data.dates;
+  // dates = उपस्थित दिन, leaveDates = अवकाश (बोलकर छुट्टी) वाले दिन
+  return { dates: data.dates, leaveDates: data.leaveDates || [] };
 }
 
 /* batch खाली (null) हो सकता है — जैसे पुराना Inactive बच्चा जिसका Batch अब पता
@@ -98,13 +99,14 @@ function attHolidayInfo(batch, iso, cfg) {
 /* महीने के हर दिन का हाल: present / absent / holiday / (खाली = आगे का दिन,
    admission से पहले का दिन, या `until` (Away/Inactive होने की तारीख) के बाद का दिन)।
    Absent = गुज़रा गैर-Holiday दिन जिसमें Present नहीं — जाने के बाद के दिन Absent नहीं गिने जाते। */
-function attComputeMonth(student, batch, ym, presentDates, cfg, until) {
+function attComputeMonth(student, batch, ym, presentDates, cfg, until, leaveDates) {
   const [y, m] = ym.split("-").map(Number);
   const todayIso = FeeUtils.todayISO();
   const total = attDaysInMonth(y, m);
   const presentSet = new Set(presentDates);
+  const leaveSet = new Set(leaveDates || []);
   const days = [];
-  const stats = { present: 0, absent: 0, holiday: 0 };
+  const stats = { present: 0, absent: 0, holiday: 0, leave: 0 };
 
   for (let d = 1; d <= total; d++) {
     const iso = attISO(y, m, d);
@@ -115,6 +117,10 @@ function attComputeMonth(student, batch, ym, presentDates, cfg, until) {
     if (presentSet.has(iso)) {
       state = "present";
       stats.present++;
+    } else if (leaveSet.has(iso)) {
+      // बच्चे ने बोलकर छुट्टी ली — Absent नहीं, और कक्षा-दिनों की गिनती में भी नहीं
+      state = "leave";
+      stats.leave++;
     } else if (!isFuture && !beforeAdmission && !(until && iso >= until)) {
       if (attHolidayInfo(batch, iso, cfg)) {
         state = "holiday";
@@ -213,23 +219,24 @@ async function refreshAttendanceProfileBlock() {
   const until = attProfileOpts ? attProfileOpts.until : null;
   box.textContent = "लोड हो रहा है...";
   try {
-    const [dates, cfg] = await Promise.all([
+    const [monthData, cfg] = await Promise.all([
       fetchStudentMonthDates(student.id, ym),
       fetchAttendanceConfig()
     ]);
     if (student !== attProfileStudent) {
       return;
     }
-    const { stats } = attComputeMonth(student, batch, ym, dates, cfg, until);
+    const { stats } = attComputeMonth(student, batch, ym, monthData.dates, cfg, until, monthData.leaveDates);
     box.innerHTML = attHistoryNote() + `
             <div class="att-stat-row">
                 <div class="att-stat green"><b>${ stats.present }</b><span>Present</span></div>
                 <div class="att-stat red"><b>${ stats.absent }</b><span>Absent</span></div>
+                <div class="att-stat amber"><b>${ stats.leave }</b><span>अवकाश</span></div>
                 <div class="att-stat"><b>${ stats.present + stats.absent }</b><span>कुल कक्षा-दिन</span></div>
                 <div class="att-stat"><b>${ stats.holiday }</b><span>छुट्टी</span></div>
             </div>
             <div class="empty" style="text-align:left;padding:6px 0 0;">
-                छुट्टी इस Batch की अभी की साप्ताहिक छुट्टी और तारीख वाली छुट्टियों के हिसाब से गिनी जाती है।
+                छुट्टी इस Batch की अभी की साप्ताहिक छुट्टी और तारीख वाली छुट्टियों के हिसाब से गिनी जाती है। अवकाश = बच्चे ने बोलकर छुट्टी ली, इसे Absent नहीं गिना जाता।
             </div>`;
   } catch (error) {
     box.textContent = "Attendance लोड नहीं हो सकी।";
@@ -248,10 +255,10 @@ async function openAttendanceCalendar() {
     return;
   }
   const until = attProfileOpts ? attProfileOpts.until : null;
-  let dates;
+  let monthData;
   let cfg;
   try {
-    [dates, cfg] = await Promise.all([
+    [monthData, cfg] = await Promise.all([
       fetchStudentMonthDates(student.id, ym),
       fetchAttendanceConfig()
     ]);
@@ -259,7 +266,7 @@ async function openAttendanceCalendar() {
     alert("Attendance लोड नहीं हो सकी। इंटरनेट चेक करें।");
     return;
   }
-  const { days, stats, y, m } = attComputeMonth(student, batch, ym, dates, cfg, until);
+  const { days, stats, y, m } = attComputeMonth(student, batch, ym, monthData.dates, cfg, until, monthData.leaveDates);
   const batchLabel = batch ? batch.name : ((attProfileOpts && attProfileOpts.batchName) || "");
   const firstWeekday = new Date(y, m - 1, 1).getDay();
 
@@ -275,13 +282,15 @@ async function openAttendanceCalendar() {
       mark = `<div class="mark">✗</div>`;
     } else if (day.state === "holiday") {
       mark = `<div style="font-size:10px;">छुट्टी</div>`;
+    } else if (day.state === "leave") {
+      mark = `<div class="att-cal-lv">अवकाश</div>`;
     }
-    cells.push(`<div class="att-cal-cell ${ day.state }"><div>${ day.d }</div>${ mark }</div>`);
+    cells.push(`<div class="att-cal-cell ${ day.state }"><div class="att-cal-in"><div>${ day.d }</div>${ mark }</div></div>`);
   });
 
   document.getElementById("attCalendarPaper").innerHTML = `
         <div class="att-cal-title">${ escapeHtml(student.name) }</div>
-        <div class="att-cal-sub">${ batchLabel ? escapeHtml(batchLabel) + " · " : "" }${ ATT_MONTHS[m - 1] } ${ y }<br>उपस्थित ${ stats.present } / ${ stats.present + stats.absent } दिन</div>
+        <div class="att-cal-sub">${ batchLabel ? escapeHtml(batchLabel) + " · " : "" }${ ATT_MONTHS[m - 1] } ${ y }<br>उपस्थित ${ stats.present } / ${ stats.present + stats.absent } दिन${ stats.leave ? ` · अवकाश ${ stats.leave }` : "" }</div>
         <div class="att-cal-grid">
             ${ ATT_WEEKDAYS_SHORT.map(n => `<div class="att-cal-dow">${ n }</div>`).join("") }
             ${ cells.join("") }
@@ -289,6 +298,7 @@ async function openAttendanceCalendar() {
         <div class="att-cal-legend">
             <span style="color:#2e7d32;">✓ उपस्थित</span>
             <span style="color:#c62828;">✗ अनुपस्थित</span>
+            <span style="color:#b45309;">अवकाश</span>
             <span style="color:#78909c;">छुट्टी</span>
         </div>`;
 
