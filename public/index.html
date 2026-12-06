@@ -959,6 +959,7 @@
                 <div class="att-profile-head">
                     <input type="month" id="attProfileMonth" onchange="refreshAttendanceProfileBlock()">
                     <button class="btn-light small-btn" onclick="openAttendanceCalendar()">📅 Monthly Calendar</button>
+                    <button class="btn-light small-btn" id="attLeaveRangeBtn" onclick="openLeaveRange()" style="display:none;">🌴 कई दिन का अवकाश</button>
                 </div>
 
                 <div id="attProfileSummary">-</div>
@@ -1133,9 +1134,36 @@
 <div class="overlay" id="attendanceCalendarOverlay">
     <div class="modal">
         <div id="attCalendarPaper"></div>
+        <div class="att-cal-nav">
+            <button class="btn-light small-btn" id="attCalPrev" onclick="shiftAttendanceCalendar(-1)">◀ पिछला</button>
+            <span id="attCalNavLabel"></span>
+            <button class="btn-light small-btn" id="attCalNext" onclick="shiftAttendanceCalendar(1)">अगला ▶</button>
+        </div>
         <div class="actions">
             <button class="btn-light" onclick="closeAttendanceCalendar()">Close</button>
             <button class="btn-main" onclick="downloadAttendanceCalendarImage()">⬇️ Image Download</button>
+        </div>
+    </div>
+</div>
+
+
+<!-- =====================================================
+     ATTENDANCE — कई दिन का अवकाश (Leave Range)
+===================================================== -->
+
+<div class="overlay" id="attLeaveRangeOverlay">
+    <div class="modal">
+        <h2>🌴 कई दिन का अवकाश</h2>
+        <div id="attLeaveRangeName" class="att-lr-name"></div>
+        <div class="att-lr-row">
+            <label>से<input type="date" id="attLeaveFrom" onchange="previewLeaveRange()"></label>
+            <label>तक<input type="date" id="attLeaveTo" onchange="previewLeaveRange()"></label>
+        </div>
+        <div id="attLeaveRangePreview" class="att-lr-preview"></div>
+        <div class="actions">
+            <button class="btn-light" onclick="closeLeaveRange()">Close</button>
+            <button class="btn-light" id="attLeaveRemoveBtn" onclick="applyLeaveRange('remove')">अवकाश हटाएँ</button>
+            <button class="btn-main" id="attLeaveAddBtn" onclick="applyLeaveRange('add')">अवकाश लगाएँ</button>
         </div>
     </div>
 </div>

@@ -1485,3 +1485,56 @@ button{
     font-size:12px;
     margin-top:10px
 }
+
+
+/* Monthly Calendar के नीचे आगे-पीछे महीना (यह Image में नहीं आता) */
+.att-cal-nav{
+    display:flex;
+    align-items:center;
+    justify-content:space-between;
+    gap:8px;
+    margin-top:12px
+}
+
+.att-cal-nav span{
+    font-size:14px;
+    font-weight:700;
+    text-align:center;
+    flex:1
+}
+
+/* कई दिन का अवकाश */
+.att-lr-name{
+    font-weight:700;
+    margin-bottom:10px
+}
+
+.att-lr-row{
+    display:flex;
+    gap:10px
+}
+
+.att-lr-row label{
+    flex:1;
+    display:flex;
+    flex-direction:column;
+    gap:4px;
+    font-size:13px;
+    color:#555
+}
+
+.att-lr-row input{
+    padding:8px 9px;
+    border:1px solid #ccc;
+    border-radius:8px;
+    font-size:15px;
+    width:100%;
+    box-sizing:border-box
+}
+
+.att-lr-preview{
+    margin-top:12px;
+    font-size:13px;
+    color:#444;
+    min-height:36px
+}

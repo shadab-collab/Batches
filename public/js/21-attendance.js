@@ -158,6 +158,11 @@ async function loadAttendanceProfileBlock(student, batch, opts) {
   attProfileOpts = opts || null;
   attProfileInfo = null;
   section.style.display = "";
+  // कई दिन का अवकाश सिर्फ Active बच्चे के लिए (Away / Inactive के लिए नहीं)
+  const leaveBtn = document.getElementById("attLeaveRangeBtn");
+  if (leaveBtn) {
+    leaveBtn.style.display = opts ? "none" : "";
+  }
 
   const picker = document.getElementById("attProfileMonth");
   picker.value = FeeUtils.todayISO().slice(0, 7);
@@ -247,13 +252,16 @@ async function refreshAttendanceProfileBlock() {
    MONTHLY CALENDAR (हरा ✓ = उपस्थित, लाल ✗ = अनुपस्थित, ग्रे = छुट्टी)
 ===================================================== */
 
+let attCalSeq = 0;   // जल्दी-जल्दी आगे-पीछे दबाने पर सिर्फ आख़िरी महीना ही दिखे
+
 async function openAttendanceCalendar() {
   const student = attProfileStudent;
   const batch = attProfileBatch;
   const ym = document.getElementById("attProfileMonth").value;
   if (!student || !ym) {
-    return;
+    return false;
   }
+  const seq = ++attCalSeq;
   const until = attProfileOpts ? attProfileOpts.until : null;
   let monthData;
   let cfg;
@@ -264,7 +272,10 @@ async function openAttendanceCalendar() {
     ]);
   } catch (error) {
     alert("Attendance लोड नहीं हो सकी। इंटरनेट चेक करें।");
-    return;
+    return false;
+  }
+  if (seq !== attCalSeq) {
+    return true;   // इस बीच किसी और महीने की request आ चुकी है
   }
   const { days, stats, y, m } = attComputeMonth(student, batch, ym, monthData.dates, cfg, until, monthData.leaveDates);
   const batchLabel = batch ? batch.name : ((attProfileOpts && attProfileOpts.batchName) || "");
@@ -304,7 +315,27 @@ async function openAttendanceCalendar() {
         </div>`;
 
   attCalendarContext = { name: student.name, ym };
+  document.getElementById("attCalNavLabel").textContent = `${ ATT_MONTHS[m - 1] } ${ y }`;
   document.getElementById("attendanceCalendarOverlay").style.display = "flex";
+  return true;
+}
+
+/* Calendar के अंदर से ही पिछला / अगला महीना (delta = -1 या +1) */
+async function shiftAttendanceCalendar(delta) {
+  const picker = document.getElementById("attProfileMonth");
+  const oldValue = picker.value;
+  if (!oldValue) {
+    return;
+  }
+  const [y, m] = oldValue.split("-").map(Number);
+  const target = new Date(y, m - 1 + delta, 1);
+  picker.value = `${ target.getFullYear() }-${ String(target.getMonth() + 1).padStart(2, "0") }`;
+  const ok = await openAttendanceCalendar();
+  if (ok) {
+    refreshAttendanceProfileBlock();   // profile का Summary भी उसी महीने का हो जाए
+  } else {
+    picker.value = oldValue;
+  }
 }
 
 function closeAttendanceCalendar() {
@@ -343,5 +374,155 @@ async function downloadAttendanceCalendarImage() {
     link.click();
   } catch (error) {
     alert("Image नहीं बन सकी। इंटरनेट चेक करें, या Calendar का screenshot ले लें।");
+  }
+}
+
+
+/* =====================================================
+   कई दिन का अवकाश (Leave Range)
+   बच्चा 7-8 दिन की छुट्टी मांगे तो "से" और "तक" तारीख चुनकर एक बार में
+   सारे दिनों पर अवकाश (अ) लग जाता है। Batch की छुट्टी वाले दिन (साप्ताहिक +
+   त्योहार) और admission से पहले के दिन अपने-आप छोड़ दिए जाते हैं।
+   जो दिन पहले से उपस्थित हैं वो बदले नहीं जाते।
+===================================================== */
+
+const ATT_LEAVE_RANGE_MAX_DAYS = 100;
+
+function attAddDays(iso, n) {
+  const [y, m, d] = iso.split("-").map(Number);
+  const dt = new Date(y, m - 1, d + n);
+  return attISO(dt.getFullYear(), dt.getMonth() + 1, dt.getDate());
+}
+
+async function attLeaveRangeDates() {
+  const from = document.getElementById("attLeaveFrom").value;
+  const to = document.getElementById("attLeaveTo").value;
+  if (!from || !to) {
+    return { error: "दोनों तारीख चुनिए।" };
+  }
+  if (to < from) {
+    return { error: "\"तक\" की तारीख \"से\" से पहले की नहीं हो सकती।" };
+  }
+  const cfg = await fetchAttendanceConfig();
+  const student = attProfileStudent;
+  const batch = attProfileBatch;
+  const dates = [];
+  let skipped = 0;
+  let iso = from;
+  let guard = 0;
+  while (iso <= to) {
+    if (++guard > 400) {
+      return { error: "इतनी लंबी अवधि नहीं चुन सकते।" };
+    }
+    const beforeAdmission = student.admissionDate && iso < student.admissionDate;
+    if (attHolidayInfo(batch, iso, cfg) || beforeAdmission) {
+      skipped++;
+    } else {
+      dates.push(iso);
+    }
+    iso = attAddDays(iso, 1);
+  }
+  if (dates.length > ATT_LEAVE_RANGE_MAX_DAYS) {
+    return { error: `एक बार में अधिकतम ${ ATT_LEAVE_RANGE_MAX_DAYS } दिन चुन सकते हैं।` };
+  }
+  return { dates, skipped, from, to };
+}
+
+function attLeaveSetBusy(busy) {
+  document.getElementById("attLeaveAddBtn").disabled = busy;
+  document.getElementById("attLeaveRemoveBtn").disabled = busy;
+}
+
+async function openLeaveRange() {
+  if (!attProfileStudent) {
+    return;
+  }
+  const today = FeeUtils.todayISO();
+  document.getElementById("attLeaveRangeName").textContent = attProfileStudent.name;
+  document.getElementById("attLeaveFrom").value = today;
+  document.getElementById("attLeaveTo").value = today;
+  attLeaveSetBusy(false);
+  document.getElementById("attLeaveRangeOverlay").style.display = "flex";
+  previewLeaveRange();
+}
+
+function closeLeaveRange() {
+  document.getElementById("attLeaveRangeOverlay").style.display = "none";
+}
+
+async function previewLeaveRange() {
+  const box = document.getElementById("attLeaveRangePreview");
+  box.textContent = "...";
+  try {
+    const r = await attLeaveRangeDates();
+    if (r.error) {
+      box.textContent = r.error;
+      return;
+    }
+    box.innerHTML = r.dates.length
+      ? `<b>${ r.dates.length } दिन</b> पर अवकाश लगेगा${ r.skipped ? ` (${ r.skipped } छुट्टी वाले दिन छोड़े जाएँगे)` : "" }`
+      : "इस अवधि में कोई कक्षा-दिन नहीं है (सब छुट्टी के दिन हैं)।";
+  } catch (error) {
+    box.textContent = "छुट्टियों की जानकारी लोड नहीं हो सकी। इंटरनेट चेक करें।";
+  }
+}
+
+async function applyLeaveRange(action) {
+  const box = document.getElementById("attLeaveRangePreview");
+  const student = attProfileStudent;
+  if (!student) {
+    return;
+  }
+  let r;
+  try {
+    r = await attLeaveRangeDates();
+  } catch (error) {
+    box.textContent = "छुट्टियों की जानकारी लोड नहीं हो सकी। इंटरनेट चेक करें।";
+    return;
+  }
+  if (r.error) {
+    box.textContent = r.error;
+    return;
+  }
+  if (!r.dates.length) {
+    box.textContent = "इस अवधि में कोई कक्षा-दिन नहीं है।";
+    return;
+  }
+  if (action === "remove" && !confirm(`${ attFmt(r.from) } से ${ attFmt(r.to) } तक के अवकाश हटाएँ?\n(उपस्थित वाले दिन नहीं छुए जाएँगे)`)) {
+    return;
+  }
+  attLeaveSetBusy(true);
+  try {
+    const res = await fetch("/api/attendance/leave-range", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        studentId: student.id,
+        batchId: attProfileBatch ? attBatchKey(attProfileBatch) : "",
+        dates: r.dates,
+        action
+      })
+    });
+    const data = await res.json();
+    if (!data.success) {
+      throw new Error(data.message || "failed");
+    }
+    if (action === "remove") {
+      box.innerHTML = `✅ <b>${ data.removed } दिन</b> का अवकाश हटा दिया।`;
+    } else {
+      const notes = [];
+      if (data.alreadyLeave) {
+        notes.push(`${ data.alreadyLeave } दिन पहले से अवकाश था`);
+      }
+      if (data.skippedPresent) {
+        notes.push(`${ data.skippedPresent } दिन पहले से उपस्थित थे, इसलिए छोड़ दिए`);
+      }
+      box.innerHTML = `✅ <b>${ data.added } दिन</b> पर अवकाश लग गया।${ notes.length ? "<br>" + notes.join(" · ") : "" }`;
+    }
+    refreshAttendanceProfileBlock();
+  } catch (error) {
+    box.textContent = "अवकाश नहीं लग सका। इंटरनेट चेक करके दोबारा कोशिश करें।";
+  } finally {
+    attLeaveSetBusy(false);
   }
 }

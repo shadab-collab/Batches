@@ -68,6 +68,56 @@ router.post("/leave", async (req, res) => {
 });
 
 /* =====================================================
+   कई दिन का अवकाश एक साथ (बच्चे ने 7-8 दिन की छुट्टी ली हो)
+   POST /api/attendance/leave-range
+   body: { studentId, batchId, dates: ["YYYY-MM-DD", ...], action: "add" | "remove" }
+   - dates की सूची (Batch की छुट्टी वाले दिन हटाकर) फ्रंटएंड बनाकर भेजता है
+   - add: जिन दिनों कुछ दर्ज नहीं, उन पर अवकाश लगता है। जो दिन पहले से
+     उपस्थित (Present) हैं उन्हें बदला नहीं जाता — बच्चा आया था तो वही सही।
+   - remove: सिर्फ अवकाश वाले दिन हटते हैं, उपस्थित वाले दिन छुए नहीं जाते।
+===================================================== */
+router.post("/leave-range", async (req, res) => {
+  const { studentId, batchId, dates, action } = req.body;
+  const validDate = d => typeof d === "string" && /^\d{4}-\d{2}-\d{2}$/.test(d);
+  if (!studentId || !Array.isArray(dates) || !dates.length || !dates.every(validDate)) {
+    return res.status(400).json({ success: false, message: "studentId और सही तारीखें ज़रूरी हैं" });
+  }
+  if (dates.length > 100) {
+    return res.status(400).json({ success: false, message: "एक बार में अधिकतम 100 दिन" });
+  }
+  try {
+    const uniqueDates = [...new Set(dates)];
+    if (action === "remove") {
+      const result = await Attendance.deleteMany({ studentId, date: { $in: uniqueDates }, status: "leave" });
+      return res.json({ success: true, removed: result.deletedCount || 0 });
+    }
+
+    const existing = await Attendance.find({ studentId, date: { $in: uniqueDates } }).lean();
+    const existingMap = new Map(existing.map(r => [r.date, r.status === "leave" ? "leave" : "present"]));
+    const toAdd = uniqueDates.filter(d => !existingMap.has(d));
+    const alreadyLeave = uniqueDates.filter(d => existingMap.get(d) === "leave").length;
+    const skippedPresent = uniqueDates.filter(d => existingMap.get(d) === "present").length;
+
+    if (toAdd.length) {
+      await Attendance.bulkWrite(
+        toAdd.map(date => ({
+          updateOne: {
+            filter: { studentId, date },
+            update: { $setOnInsert: { batchId: batchId || "", status: "leave" } },
+            upsert: true
+          }
+        })),
+        { ordered: false }
+      );
+    }
+    res.json({ success: true, added: toAdd.length, alreadyLeave, skippedPresent });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ success: false, message: "अवकाश नहीं लग सका" });
+  }
+});
+
+/* =====================================================
    UNMARK (गलती से लग गई Attendance हटाना)
    POST /api/attendance/unmark
    body: { studentId, date }
