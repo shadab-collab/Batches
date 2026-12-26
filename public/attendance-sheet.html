@@ -1,0 +1,1002 @@
+<!DOCTYPE html>
+<html lang="hi">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Attendance Sheet</title>
+<link rel="stylesheet" href="style.css">
+<style>
+    .sh-toolbar{
+        position:sticky;
+        top:0;
+        z-index:20;
+        background:#fff;
+        border-bottom:1px solid #ddd;
+        padding:10px 14px;
+        display:flex;
+        flex-wrap:wrap;
+        align-items:center;
+        gap:10px 16px
+    }
+
+    .sh-back{
+        color:#1769aa;
+        text-decoration:none;
+        font-size:14px
+    }
+
+    .sh-tabs{
+        display:flex;
+        gap:8px
+    }
+
+    .sh-tab{
+        padding:8px 14px;
+        border:1px solid #ccc;
+        border-radius:999px;
+        background:#f4f4f4;
+        font-size:14px
+    }
+
+    .sh-tab.on{
+        background:#111827;
+        color:#fff;
+        border-color:#111827
+    }
+
+    .sh-section{
+        display:none;
+        padding:12px 14px
+    }
+
+    .sh-section.on{
+        display:block
+    }
+
+    .sh-ctl{
+        display:flex;
+        flex-wrap:wrap;
+        gap:10px;
+        align-items:flex-end;
+        margin-bottom:12px
+    }
+
+    .sh-ctl label{
+        display:flex;
+        flex-direction:column;
+        gap:4px;
+        font-size:13px;
+        color:#555
+    }
+
+    .sh-ctl select,
+    .sh-ctl input[type=date],
+    .sh-ctl input[type=month]{
+        padding:8px 9px;
+        border:1px solid #ccc;
+        border-radius:8px;
+        font-size:15px;
+        min-width:140px
+    }
+
+    .sh-btn{
+        padding:9px 16px;
+        border:none;
+        border-radius:8px;
+        background:#111827;
+        color:#fff;
+        font-size:15px
+    }
+
+    .sh-btn.light{
+        background:#e5e7eb;
+        color:#111
+    }
+
+    .sh-btn:disabled{
+        opacity:.5
+    }
+
+    .sh-note{
+        font-size:12.5px;
+        color:#666;
+        margin:6px 0 10px;
+        line-height:1.5
+    }
+
+    .sh-msg{
+        margin:10px 0;
+        padding:10px 12px;
+        border-radius:8px;
+        font-size:14px;
+        background:#f3f4f6
+    }
+
+    .sh-msg.err{ background:#fdecec; color:#b71c1c }
+    .sh-msg.ok{ background:#e8f5e9; color:#1b5e20 }
+    .sh-msg.warn{ background:#fff8e1; color:#8a5a00 }
+
+    /* ---------- print sheet ---------- */
+    .sheet-scroll{
+        overflow-x:auto;
+        background:#e5e7eb;
+        padding:10px
+    }
+
+    .sheet-page{
+        width:285mm;
+        background:#fff;
+        padding:3mm 4mm;
+        margin:0 auto 12px;
+        box-sizing:border-box;
+        color:#000
+    }
+
+    .sheet-head{
+        display:flex;
+        justify-content:space-between;
+        align-items:baseline;
+        font-weight:700;
+        font-size:15px;
+        margin-bottom:2mm
+    }
+
+    .sheet-head small{
+        font-weight:400;
+        font-size:12px
+    }
+
+    .sheet-tbl{
+        width:100%;
+        border-collapse:collapse;
+        table-layout:fixed
+    }
+
+    .sheet-tbl th,
+    .sheet-tbl td{
+        border:1px solid #222;
+        text-align:center;
+        padding:0;
+        overflow:hidden
+    }
+
+    .sheet-tbl th{
+        font-size:11px;
+        font-weight:700;
+        height:11mm;
+        line-height:1.15
+    }
+
+    .sheet-tbl th .wd{
+        font-size:8px;
+        font-weight:400
+    }
+
+    .sheet-tbl td{
+        height:9mm
+    }
+
+    .sheet-tbl .c-no{ width:8mm; font-size:11px }
+    .sheet-tbl .c-name{ width:46mm }
+
+    .sheet-tbl td.nm{
+        text-align:left;
+        padding:0 1.5mm;
+        font-size:12px;
+        white-space:nowrap;
+        text-overflow:ellipsis
+    }
+
+    .sheet-tbl td.nm small{
+        font-size:9px;
+        color:#444
+    }
+
+    .sheet-tbl .hol{
+        background:repeating-linear-gradient(45deg,#d9d9d9,#d9d9d9 2px,#efefef 2px,#efefef 4px)
+    }
+
+    .sheet-foot{
+        font-size:10.5px;
+        margin-top:1.5mm
+    }
+
+    @page{
+        size:A4 landscape;
+        margin:6mm
+    }
+
+    @media print{
+        .no-print{ display:none !important }
+        body{ background:#fff }
+        .sheet-scroll{ overflow:visible; background:#fff; padding:0 }
+        .sheet-page{
+            margin:0;
+            padding:0;
+            page-break-after:always;
+            break-after:page
+        }
+        .sheet-page:last-child{
+            page-break-after:auto;
+            break-after:auto
+        }
+        .sh-section{ padding:0 }
+        * { -webkit-print-color-adjust:exact; print-color-adjust:exact }
+    }
+
+    /* ---------- upload ---------- */
+    .sh-thumbs{
+        display:flex;
+        flex-wrap:wrap;
+        gap:8px;
+        margin:8px 0
+    }
+
+    .sh-thumb{
+        position:relative;
+        width:84px;
+        height:84px;
+        border:1px solid #ccc;
+        border-radius:8px;
+        overflow:hidden;
+        background:#fafafa
+    }
+
+    .sh-thumb img{
+        width:100%;
+        height:100%;
+        object-fit:cover
+    }
+
+    .sh-thumb button{
+        position:absolute;
+        top:2px;
+        right:2px;
+        border:none;
+        background:rgba(0,0,0,.65);
+        color:#fff;
+        border-radius:50%;
+        width:22px;
+        height:22px;
+        line-height:20px;
+        font-size:14px;
+        padding:0
+    }
+
+    .sh-manual{
+        margin-top:14px;
+        border:1px dashed #bbb;
+        border-radius:8px;
+        padding:8px 12px
+    }
+
+    .sh-manual summary{
+        font-size:14px;
+        font-weight:600
+    }
+
+    .sh-manual textarea{
+        width:100%;
+        min-height:110px;
+        box-sizing:border-box;
+        margin:8px 0;
+        padding:8px;
+        border:1px solid #ccc;
+        border-radius:8px;
+        font-size:14px
+    }
+
+    .rv-chips{
+        display:flex;
+        flex-wrap:wrap;
+        gap:6px 8px;
+        margin:10px 0
+    }
+
+    .rv-chip{
+        padding:4px 12px;
+        border-radius:999px;
+        border:1px solid #ddd;
+        background:#fff;
+        font-size:13px;
+        font-weight:600
+    }
+
+    .rv-chip.p{ color:#2e7d32; border-color:#a5d6a7; background:#f1f8f2 }
+    .rv-chip.a{ color:#c62828; border-color:#ef9a9a; background:#fdf3f3 }
+    .rv-chip.l{ color:#b45309; border-color:#f3d19e; background:#fff8ec }
+    .rv-chip.f{ color:#8a5a00; border-color:#ffe082; background:#fffbea }
+
+    .rv-row{
+        display:grid;
+        grid-template-columns:26px 1fr 112px;
+        gap:6px 8px;
+        align-items:center;
+        padding:8px 6px;
+        border-bottom:1px solid #eee
+    }
+
+    .rv-row.flag{
+        background:#fffbea
+    }
+
+    .rv-name{
+        font-size:15px;
+        line-height:1.25
+    }
+
+    .rv-meta{
+        grid-column:2 / 4;
+        font-size:12px;
+        color:#777
+    }
+
+    .rv-meta b{ color:#8a5a00 }
+
+    .rv-row select{
+        padding:7px 6px;
+        border:1px solid #ccc;
+        border-radius:8px;
+        font-size:14px;
+        width:100%
+    }
+
+    .rv-row select.p{ background:#e8f5e9 }
+    .rv-row select.a{ background:#fdecec }
+    .rv-row select.l{ background:#fff3e0 }
+
+    .rv-save{
+        position:sticky;
+        bottom:0;
+        background:#fff;
+        padding:10px 0;
+        border-top:1px solid #ddd;
+        margin-top:8px
+    }
+
+    .rv-save .sh-btn{ width:100% }
+</style>
+</head>
+<body>
+
+<div class="header no-print">Attendance Sheet</div>
+
+<div class="sh-toolbar no-print">
+    <a class="sh-back" href="/attendance.html">← Attendance</a>
+    <div class="sh-tabs">
+        <button class="sh-tab on" id="tabPrint" onclick="showTab('print')">🖨️ Sheet प्रिंट</button>
+        <button class="sh-tab" id="tabUpload" onclick="showTab('upload')">📷 Sheet Upload</button>
+    </div>
+</div>
+
+<div id="status" class="no-print" style="text-align:center;color:#777;padding:30px 10px;">लोड हो रहा है...</div>
+
+<!-- =====================  SHEET PRINT  ===================== -->
+<div class="sh-section on" id="secPrint" style="display:none;">
+    <div class="sh-ctl no-print">
+        <label>Batch
+            <select id="printBatch" onchange="renderSheets()"></select>
+        </label>
+        <label>महीना
+            <input type="month" id="printMonth" onchange="renderSheets()">
+        </label>
+        <button class="sh-btn" onclick="window.print()">🖨️ प्रिंट करें</button>
+    </div>
+    <div class="sh-note no-print">
+        A4 पर <b>Landscape</b> में प्रिंट कीजिए। हर दिन के खाने में <b>P</b> (उपस्थित), <b>A</b> (अनुपस्थित) या <b>L</b> (अवकाश) साफ़ बड़े अक्षर में लिखिए।
+        धूसर (धारीदार) दिन छुट्टी के हैं — वहाँ कुछ मत लिखिए। बच्चा बाद में जुड़े या हटे तो नई Sheet निकालना सबसे अच्छा रहता है।
+    </div>
+    <div class="sheet-scroll"><div id="sheetArea"></div></div>
+</div>
+
+<!-- =====================  SHEET UPLOAD  ===================== -->
+<div class="sh-section no-print" id="secUpload" style="display:none;">
+    <div class="sh-ctl">
+        <label>Batch
+            <select id="scanBatch" onchange="resetScan()"></select>
+        </label>
+        <label>तारीख
+            <input type="date" id="scanDate" onchange="resetScan()">
+        </label>
+    </div>
+
+    <div class="sh-note" id="scanHelp"></div>
+
+    <input type="file" id="scanFiles" accept="image/*" multiple style="display:none;" onchange="onFilesChosen()">
+    <button class="sh-btn light" onclick="document.getElementById('scanFiles').click()">📷 Sheet की फोटो चुनें / खींचें</button>
+    <div class="sh-thumbs" id="scanThumbs"></div>
+    <div class="sh-note">टिप: Sheet को सीधा रखकर, पूरी Sheet एक फ्रेम में, अच्छी रोशनी में फोटो लें। एक से ज़्यादा पेज हों तो सारे पेज चुनें।</div>
+    <button class="sh-btn" id="scanBtn" onclick="runScan()">🔍 Sheet पढ़ें</button>
+
+    <div id="scanMsg"></div>
+
+    <details class="sh-manual" id="manualBox">
+        <summary>या Gemini ऐप से करें (key ना हो तब)</summary>
+        <div class="sh-note">
+            1) नीचे "Prompt कॉपी करें" दबाइए। 2) Gemini ऐप में Sheet की फोटो और यह Prompt डालिए।
+            3) Gemini जो जवाब दे उसे यहाँ चिपकाकर "नतीजा लगाएँ" दबाइए।
+        </div>
+        <button class="sh-btn light" onclick="copyPrompt()">📋 Prompt कॉपी करें</button>
+        <textarea id="manualText" placeholder="Gemini का जवाब यहाँ चिपकाएँ (जैसे  1: P  2: A  3: L ...)"></textarea>
+        <button class="sh-btn" onclick="applyManual()">नतीजा लगाएँ</button>
+    </details>
+
+    <div id="reviewBox"></div>
+</div>
+
+<script>
+const WEEKDAYS = ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"];
+const WD_SHORT = ["र", "सो", "मं", "बु", "गु", "शु", "श"];
+const MONTHS = ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"];
+const ROWS_PER_PAGE = 19;
+const MAX_PHOTOS = 6;
+
+let batches = [];
+let weeklyByBatch = {};
+let festivals = [];
+let scanConfigured = false;
+let photos = [];          // [{ name, mime, data (base64 बिना prefix), url }]
+let review = null;        // { batch, students, date, rows:[{...}] }
+
+/* ---------- helpers ---------- */
+
+function esc(value) {
+  return String(value === undefined || value === null ? "" : value).replace(/[&<>"']/g, c => ({
+    "&": "&amp;", "<": "&lt;", ">": "&gt;", "\"": "&quot;", "'": "&#39;"
+  }[c]));
+}
+
+function pad(n) {
+  return String(n).padStart(2, "0");
+}
+
+function todayISO() {
+  const d = new Date();
+  return `${ d.getFullYear() }-${ pad(d.getMonth() + 1) }-${ pad(d.getDate()) }`;
+}
+
+function parseISO(iso) {
+  const [y, m, d] = iso.split("-").map(Number);
+  return { y, m, d };
+}
+
+function weekdayOf(iso) {
+  const { y, m, d } = parseISO(iso);
+  return new Date(y, m - 1, d).getDay();
+}
+
+function batchKey(batch) {
+  return batch.id || ("name:" + batch.name);
+}
+
+function festivalAppliesTo(fest, batch) {
+  return !fest.batchIds || !fest.batchIds.length || fest.batchIds.includes(batchKey(batch));
+}
+
+function holidayInfo(batch, iso) {
+  const fest = festivals.find(f => f.date === iso && festivalAppliesTo(f, batch));
+  if (fest) {
+    return { label: fest.label ? `छुट्टी — ${ fest.label }` : "छुट्टी" };
+  }
+  const weekly = weeklyByBatch[batchKey(batch)];
+  if (weekly !== undefined && weekly === weekdayOf(iso)) {
+    return { label: `साप्ताहिक छुट्टी — ${ WEEKDAYS[weekly] }` };
+  }
+  return null;
+}
+
+function monthLabelOf(ym) {
+  const [y, m] = ym.split("-").map(Number);
+  return `${ MONTHS[m - 1] } ${ y }`;
+}
+
+function studentLabel(s) {
+  return s.identity ? `${ s.name } (${ s.identity })` : s.name;
+}
+
+/* ---------- load ---------- */
+
+async function init() {
+  const status = document.getElementById("status");
+  try {
+    const [bRes, cRes, sRes] = await Promise.all([
+      fetch("/api/batches").then(r => r.json()),
+      fetch("/api/attendance/config").then(r => r.json()),
+      fetch("/api/attendance/sheet-scan/status").then(r => r.json()).catch(() => ({}))
+    ]);
+    batches = Array.isArray(bRes.batches) ? bRes.batches : [];
+    weeklyByBatch = {};
+    (cRes.weekly || []).forEach(w => { weeklyByBatch[w.batchId] = w.day; });
+    festivals = cRes.holidays || [];
+    scanConfigured = !!(sRes && sRes.configured);
+  } catch (error) {
+    status.textContent = "लोड नहीं हो सका। इंटरनेट चेक करके पेज दुबारा खोलें।";
+    return;
+  }
+  if (!batches.length) {
+    status.textContent = "कोई Batch नहीं है।";
+    return;
+  }
+  status.style.display = "none";
+
+  const options = batches.map((b, i) => `<option value="${ i }">${ esc(b.name) }</option>`).join("");
+  document.getElementById("printBatch").innerHTML = options;
+  document.getElementById("scanBatch").innerHTML = options;
+
+  const today = todayISO();
+  document.getElementById("printMonth").value = today.slice(0, 7);
+  const dateInput = document.getElementById("scanDate");
+  dateInput.max = today;
+  dateInput.value = today;
+
+  document.getElementById("scanHelp").textContent = scanConfigured
+    ? "फोटो चुनकर \"Sheet पढ़ें\" दबाइए — AI हर बच्चे का P / A / L पढ़ेगा, फिर आप जाँचकर Save करेंगे।"
+    : "Gemini key अभी सेट नहीं है, इसलिए नीचे \"Gemini ऐप से करें\" वाला तरीका चलाइए (या Render में GEMINI_API_KEY डालकर सीधा पढ़वाइए)।";
+  if (!scanConfigured) {
+    document.getElementById("manualBox").open = true;
+    document.getElementById("scanBtn").disabled = true;
+  }
+
+  showTab("print");
+  renderSheets();
+}
+
+function showTab(which) {
+  const isPrint = which === "print";
+  document.getElementById("secPrint").style.display = isPrint ? "block" : "none";
+  document.getElementById("secUpload").style.display = isPrint ? "none" : "block";
+  document.getElementById("tabPrint").classList.toggle("on", isPrint);
+  document.getElementById("tabUpload").classList.toggle("on", !isPrint);
+}
+
+/* =====================================================
+   SHEET PRINT
+===================================================== */
+
+function renderSheets() {
+  const bi = Number(document.getElementById("printBatch").value);
+  const ym = document.getElementById("printMonth").value;
+  const area = document.getElementById("sheetArea");
+  const batch = batches[bi];
+  if (!batch || !ym) {
+    area.innerHTML = "";
+    return;
+  }
+  const students = batch.students || [];
+  if (!students.length) {
+    area.innerHTML = `<div class="sh-msg warn">इस Batch में कोई Student नहीं है।</div>`;
+    return;
+  }
+  const { y, m } = parseISO(ym + "-01");
+  const daysInMonth = new Date(y, m, 0).getDate();
+  const days = [];
+  for (let d = 1; d <= daysInMonth; d++) {
+    const iso = `${ y }-${ pad(m) }-${ pad(d) }`;
+    days.push({ d, wd: weekdayOf(iso), hol: !!holidayInfo(batch, iso) });
+  }
+
+  const pages = [];
+  for (let i = 0; i < students.length; i += ROWS_PER_PAGE) {
+    pages.push(students.slice(i, i + ROWS_PER_PAGE));
+  }
+
+  const headCells = days.map(x => `<th class="${ x.hol ? "hol" : "" }"><div>${ x.d }</div><div class="wd">${ WD_SHORT[x.wd] }</div></th>`).join("");
+
+  area.innerHTML = pages.map((chunk, pi) => {
+    const rows = chunk.map((s, ri) => {
+      const serial = pi * ROWS_PER_PAGE + ri + 1;
+      const cells = days.map(x => `<td class="${ x.hol ? "hol" : "" }"></td>`).join("");
+      return `<tr><td class="c-no">${ serial }</td><td class="nm">${ esc(s.name) }${ s.identity ? ` <small>(${ esc(s.identity) })</small>` : "" }</td>${ cells }</tr>`;
+    }).join("");
+    return `
+        <div class="sheet-page">
+            <div class="sheet-head">
+                <span>${ esc(batch.name) } — ${ esc(monthLabelOf(ym)) }</span>
+                <small>पेज ${ pi + 1} / ${ pages.length }</small>
+            </div>
+            <table class="sheet-tbl">
+                <thead><tr><th class="c-no">क्र.</th><th class="c-name">नाम</th>${ headCells }</tr></thead>
+                <tbody>${ rows }</tbody>
+            </table>
+            <div class="sheet-foot">P = उपस्थित &nbsp;·&nbsp; A = अनुपस्थित &nbsp;·&nbsp; L = अवकाश (बोलकर छुट्टी) &nbsp;·&nbsp; धारीदार दिन = छुट्टी (खाली छोड़ें)</div>
+        </div>`;
+  }).join("");
+}
+
+/* =====================================================
+   SHEET UPLOAD
+===================================================== */
+
+function currentScanBatch() {
+  return batches[Number(document.getElementById("scanBatch").value)];
+}
+
+function resetScan() {
+  review = null;
+  document.getElementById("reviewBox").innerHTML = "";
+  document.getElementById("scanMsg").innerHTML = "";
+}
+
+function setMsg(text, kind) {
+  document.getElementById("scanMsg").innerHTML = text ? `<div class="sh-msg ${ kind || "" }">${ text }</div>` : "";
+}
+
+/* फोटो को छोटा करना (मोबाइल फोटो 5-10MB की होती है) — लंबी तरफ 2000px, JPEG */
+function compressImage(file) {
+  return new Promise((resolve, reject) => {
+    const url = URL.createObjectURL(file);
+    const img = new Image();
+    img.onload = () => {
+      const MAX = 2000;
+      const scale = Math.min(1, MAX / Math.max(img.naturalWidth, img.naturalHeight));
+      const canvas = document.createElement("canvas");
+      canvas.width = Math.round(img.naturalWidth * scale);
+      canvas.height = Math.round(img.naturalHeight * scale);
+      canvas.getContext("2d").drawImage(img, 0, 0, canvas.width, canvas.height);
+      const dataUrl = canvas.toDataURL("image/jpeg", 0.85);
+      URL.revokeObjectURL(url);
+      resolve({ name: file.name, mime: "image/jpeg", data: dataUrl.split(",")[1], url: dataUrl });
+    };
+    img.onerror = () => {
+      URL.revokeObjectURL(url);
+      reject(new Error("image load failed"));
+    };
+    img.src = url;
+  });
+}
+
+async function onFilesChosen() {
+  const input = document.getElementById("scanFiles");
+  const files = Array.from(input.files || []);
+  input.value = "";
+  if (!files.length) {
+    return;
+  }
+  setMsg("फोटो तैयार हो रही है...");
+  for (const file of files) {
+    if (photos.length >= MAX_PHOTOS) {
+      setMsg(`एक बार में अधिकतम ${ MAX_PHOTOS } फोटो।`, "warn");
+      break;
+    }
+    try {
+      photos.push(await compressImage(file));
+    } catch (error) {
+      setMsg("कोई फोटो खुल नहीं सकी।", "err");
+      return;
+    }
+  }
+  renderThumbs();
+  if (photos.length) {
+    setMsg("");
+  }
+}
+
+function renderThumbs() {
+  document.getElementById("scanThumbs").innerHTML = photos.map((p, i) => `
+        <div class="sh-thumb"><img src="${ p.url }" alt=""><button onclick="removePhoto(${ i })">×</button></div>`).join("");
+}
+
+function removePhoto(i) {
+  photos.splice(i, 1);
+  renderThumbs();
+}
+
+function scanContext() {
+  const batch = currentScanBatch();
+  const date = document.getElementById("scanDate").value;
+  if (!batch || !date) {
+    return null;
+  }
+  const students = batch.students || [];
+  return {
+    batch,
+    date,
+    students,
+    list: students.map((s, i) => ({ n: i + 1, name: studentLabel(s) })),
+    monthLabel: monthLabelOf(date.slice(0, 7))
+  };
+}
+
+async function runScan() {
+  const ctx = scanContext();
+  if (!ctx) {
+    setMsg("Batch और तारीख चुनिए।", "warn");
+    return;
+  }
+  if (!ctx.students.length) {
+    setMsg("इस Batch में कोई Student नहीं है।", "warn");
+    return;
+  }
+  if (!photos.length) {
+    setMsg("पहले Sheet की फोटो चुनिए।", "warn");
+    return;
+  }
+  const btn = document.getElementById("scanBtn");
+  btn.disabled = true;
+  document.getElementById("reviewBox").innerHTML = "";
+  setMsg("Sheet पढ़ी जा रही है... (आधा-एक मिनट लग सकता है)");
+  try {
+    const res = await fetch("/api/attendance/sheet-scan", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        date: ctx.date,
+        monthLabel: ctx.monthLabel,
+        batchName: ctx.batch.name,
+        students: ctx.list,
+        images: photos.map(p => ({ mime: p.mime, data: p.data }))
+      })
+    });
+    let data = null;
+    try {
+      data = await res.json();
+    } catch (error) {
+      data = null;
+    }
+    if (!data || !data.success) {
+      setMsg(esc((data && data.message) || (res.status === 413 ? "फोटो बहुत बड़ी हैं — कम फोटो चुनें।" : "Sheet नहीं पढ़ी जा सकी।")), "err");
+      return;
+    }
+    const notes = [];
+    if (data.columnFound === false) {
+      notes.push(`⚠️ फोटो में ${ Number(ctx.date.slice(8, 10)) } तारीख वाला कॉलम नहीं मिला — सही तारीख चुनी है? नीचे के नतीजे भरोसे लायक नहीं हैं।`);
+    }
+    if (data.monthMatches === false) {
+      notes.push(`⚠️ Sheet पर लिखा महीना ${ esc(ctx.monthLabel) } से अलग लगता है।`);
+    }
+    setMsg("");
+    await buildReview(ctx, data.rows, notes);
+  } catch (error) {
+    setMsg("इंटरनेट की दिक्कत — दोबारा कोशिश करें।", "err");
+  } finally {
+    btn.disabled = !scanConfigured;
+  }
+}
+
+/* ---------- Gemini ऐप वाला तरीका ---------- */
+
+function buildManualPrompt(ctx) {
+  const day = Number(ctx.date.slice(8, 10));
+  return [
+    "यह एक हाथ से भरी हुई छपी Attendance Sheet की फोटो है (Batch: " + ctx.batch.name + ", महीना: " + ctx.monthLabel + ").",
+    "Table में पहला कॉलम क्रम-संख्या, दूसरा नाम, फिर महीने की हर तारीख (1 से 31) का एक कॉलम है।",
+    "सिर्फ़ तारीख " + day + " वाला कॉलम पढ़ो, और कोई कॉलम नहीं।",
+    "हर खाने में P (उपस्थित), A (अनुपस्थित) या L (अवकाश) लिखा है। खाली खाना = B, पढ़ा न जाए = ?",
+    "अंदाज़ा मत लगाओ — शक हो तो ? लिखो।",
+    "जवाब सिर्फ़ इस रूप में दो, हर बच्चे की एक लाइन, बिना किसी और शब्द के:",
+    "क्रम: निशान   (जैसे  1: P)",
+    "",
+    "बच्चों की सूची (क्रम. नाम):",
+    ...ctx.list.map(s => `${ s.n }. ${ s.name }`)
+  ].join("\n");
+}
+
+async function copyPrompt() {
+  const ctx = scanContext();
+  if (!ctx || !ctx.students.length) {
+    setMsg("पहले Batch और तारीख चुनिए।", "warn");
+    return;
+  }
+  const text = buildManualPrompt(ctx);
+  try {
+    await navigator.clipboard.writeText(text);
+    setMsg("Prompt कॉपी हो गया — अब Gemini ऐप में फोटो के साथ चिपकाइए।", "ok");
+  } catch (error) {
+    const box = document.getElementById("manualText");
+    box.value = text;
+    box.select();
+    setMsg("कॉपी नहीं हो सका — Prompt नीचे डिब्बे में डाल दिया है, उसे खुद कॉपी कर लें (फिर डिब्बा खाली करके जवाब चिपकाएँ)।", "warn");
+  }
+}
+
+function parseManualText(text) {
+  const rows = [];
+  text.split(/\r?\n/).forEach(line => {
+    const m = line.match(/^\s*[*\-•]?\s*\**\s*(\d{1,3})\s*[.):\-–|]?\s*(.*)$/);
+    if (!m) {
+      return;
+    }
+    const rest = m[2];
+    const marks = Array.from(rest.matchAll(/(?:^|[\s:\-–|,(*])([PALBplab?])(?=$|[\s,.)*])/g));
+    if (!marks.length) {
+      return;
+    }
+    rows.push({ n: Number(m[1]), mark: marks[marks.length - 1][1].toUpperCase(), nameOnSheet: "" });
+  });
+  return rows;
+}
+
+async function applyManual() {
+  const ctx = scanContext();
+  if (!ctx || !ctx.students.length) {
+    setMsg("पहले Batch और तारीख चुनिए।", "warn");
+    return;
+  }
+  const rows = parseManualText(document.getElementById("manualText").value);
+  if (!rows.length) {
+    setMsg("जवाब में कोई \"क्रम: निशान\" वाली लाइन नहीं मिली।", "err");
+    return;
+  }
+  setMsg("");
+  try {
+    await buildReview(ctx, rows, []);
+  } catch (error) {
+    setMsg("आज की Attendance लोड नहीं हो सकी। इंटरनेट चेक करें।", "err");
+  }
+}
+
+/* =====================================================
+   REVIEW (जाँच-स्क्रीन) — Save से पहले सब कुछ आप देखते और सुधारते हैं
+===================================================== */
+
+function normName(s) {
+  return String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+}
+
+function namesDiffer(expected, seen) {
+  const a = normName(expected);
+  const b = normName(seen);
+  if (!a || !b) {
+    return false;
+  }
+  return !(a.includes(b) || b.includes(a));
+}
+
+const MARK_TO_FINAL = { P: "present", A: "absent", L: "leave" };
+
+async function buildReview(ctx, scanRows, notes) {
+  const onRes = await fetch(`/api/attendance/on/${ ctx.date }`).then(r => r.json());
+  const presentSet = new Set(onRes.success ? onRes.studentIds : []);
+  const leaveSet = new Set(onRes.success ? (onRes.leaveIds || []) : []);
+
+  const byN = new Map();
+  scanRows.forEach(r => byN.set(r.n, r));
+
+  const rows = ctx.students.map((s, i) => {
+    const n = i + 1;
+    const r = byN.get(n);
+    const mark = r ? r.mark : "?";
+    const current = presentSet.has(s.id) ? "present" : (leaveSet.has(s.id) ? "leave" : "none");
+    const final = MARK_TO_FINAL[mark] || "skip";
+    return {
+      student: s,
+      n,
+      mark,
+      missing: !r,
+      current,
+      final,
+      nameSeen: r ? r.nameOnSheet : "",
+      nameBad: r ? namesDiffer(studentLabel(s), r.nameOnSheet) && namesDiffer(s.name, r.nameOnSheet) : false
+    };
+  });
+
+  review = { ctx, rows, notes: notes || [] };
+  renderReview();
+  document.getElementById("reviewBox").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+function isFlagged(r) {
+  return r.mark === "B" || r.mark === "?" || r.missing || r.nameBad;
+}
+
+function changesOf(r) {
+  // current "none" और final "absent" — दोनों का मतलब Absent है, कोई बदलाव नहीं
+  if (r.final === "skip") {
+    return false;
+  }
+  if (r.final === "absent") {
+    return r.current !== "none";
+  }
+  return r.current !== r.final;
+}
+
+function markText(mark) {
+  return { P: "P", A: "A", L: "L", B: "खाली", "?": "पढ़ा नहीं गया" }[mark] || mark;
+}
+
+function currentText(c) {
+  return { present: "ऐप में: उपस्थित", leave: "ऐप में: अवकाश", none: "ऐप में: कुछ नहीं" }[c];
+}
+
+function renderReview() {
+  if (!review) {
+    return;
+  }
+  const { ctx, rows, notes } = review;
+  const holiday = holidayInfo(ctx.batch, ctx.date);
+  const count = f => rows.filter(r => r.final === f).length;
+  const flagged = rows.filter(isFlagged).length;
+  const changes = rows.filter(changesOf).length;
+
+  const noteHtml = [
+    ...notes,
+    ...(holiday ? [`ℹ️ इस दिन ${ esc(holiday.label) } है।`] : [])
+  ].map(t => `<div class="sh-msg warn">${ t }</div>`).join("");
+
+  const rowsHtml = rows.map((r, i) => {
+    const meta = [];
+    meta.push(`पढ़ा: <b>${ esc(markText(r.mark)) }</b>`);
+    meta.push(esc(currentText(r.current)));
+    if (r.nameBad) {
+      meta.push(`<b>नाम अलग पढ़ा: ${ esc(r.nameSeen) }</b>`);
+    }
+    if (changesOf(r)) {
+      meta.push("<b>बदलेगा</b>");
+    }
+    return `
+        <div class="rv-row ${ isFlagged(r) ? "flag" : "" }">
+            <span>${ r.n }.</span>
+            <span class="rv-name">${ esc(studentLabel(r.student)) }</span>
+            <select class="${ { present: "p", absent: "a", leave: "l", skip: "" }[r.final] }" onchange="setFinal(${ i }, this.value)">
+                <option value="present" ${ r.final === "present" ? "selected" : "" }>✓ उपस्थित</option>
+                <option value="absent" ${ r.final === "absent" ? "selected" : "" }>✗ अनुपस्थित</option>
+                <option value="leave" ${ r.final === "leave" ? "selected" : "" }>अ अवकाश</option>
+                <option value="skip" ${ r.final === "skip" ? "selected" : "" }>— छोड़ें</option>
+            </select>
+            <div class="rv-meta">${ meta.join(" · ") }</div>
+        </div>`;
+  }).join("");
+
+  document.getElementById("reviewBox").innerHTML = `
+    <h3 style="margin:18px 0 4px;">जाँच: ${ esc(ctx.batch.name) } — ${ Number(ctx.date.slice(8, 10)) } ${ esc(MONTHS[Number(ctx.date.slice(5, 7)) - 1]) }</h3>
+    ${ noteHtml }
+    <div class="rv-chips">
+        <span class="rv-chip p">उपस्थित ${ count("present") }</span>
+        <span class="rv-chip a">अनुपस्थित ${ count("absent") }</span>
+        <span class="rv-chip l">अवकाश ${ count("leave") }</span>
+        ${ count("skip") ? `<span class="rv-chip">छोड़े ${ count("skip") }</span>` : "" }
+        ${ flagged ? `<span class="rv-chip f">जाँचने लायक ${ flagged }</span>` : "" }
+    </div>
+    <div class="sh-note">पीली लाइनें वो हैं जहाँ निशान खाली था, पढ़ा नहीं गया या नाम मेल नहीं खाया। ज़रूरत हो तो सही निशान चुनिए — "छोड़ें" वाले बच्चे का रिकॉर्ड नहीं बदलेगा।</div>
+    <div>${ rowsHtml }</div>
+    <div class="rv-save">
+        <button class="sh-btn" id="applyBtn" onclick="applyReview()" ${ rows.some(r => r.final !== "skip") ? "" : "disabled" }>
+            ✅ Attendance सेव करें
+        </button>
+        <div class="sh-note" style="text-align:center;margin:6px 0 0;">${ changes ? `${ changes } बच्चों की स्थिति बदलेगी` : "कोई बदलाव नहीं — सब पहले जैसा ही है" }</div>
+    </div>`;
+}
+
+function setFinal(i, value) {
+  review.rows[i].final = value;
+  renderReview();
+}
+
+async function applyReview() {
+  if (!review) {
+    return;
+  }
+  const { ctx, rows } = review;
+  const items = rows.filter(r => r.final !== "skip").map(r => ({ studentId: r.student.id, status: r.final }));
+  if (!items.length) {
+    return;
+  }
+  const btn = document.getElementById("applyBtn");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/api/attendance/sheet-apply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date: ctx.date, batchId: batchKey(ctx.batch), items })
+    });
+    const data = await res.json();
+    if (!data.success) {
+      throw new Error(data.message || "failed");
+    }
+    document.getElementById("reviewBox").innerHTML = "";
+    review = null;
+    photos = [];
+    renderThumbs();
+    document.getElementById("manualText").value = "";
+    setMsg(`✅ सेव हो गया — उपस्थित ${ data.present }, अनुपस्थित ${ data.absent }, अवकाश ${ data.leave }। <a href="/attendance.html">Attendance पेज देखें</a>`, "ok");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } catch (error) {
+    btn.disabled = false;
+    alert("सेव नहीं हो सका। इंटरनेट चेक करके दोबारा कोशिश करें।");
+  }
+}
+
+init();
+</script>
+</body>
+</html>

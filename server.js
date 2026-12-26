@@ -10,6 +10,9 @@ const backupRouter = require("./routes/backup");
 const attendanceRouter = require("./routes/attendance");
 const app = express();
 const PORT = process.env.PORT || 3000;
+// Attendance Sheet की फोटो (base64) बड़ी होती हैं — इसलिए सिर्फ इसी route को बड़ी limit,
+// और यह line सामान्य (1mb) parser से पहले ही रहनी चाहिए।
+app.use("/api/attendance/sheet-scan", express.json({ limit: "15mb" }));
 app.use(express.json({ limit: "1mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 /* =====================================================

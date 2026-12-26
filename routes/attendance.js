@@ -16,6 +16,7 @@ router.use(requireMongo);
 // पुराने records में status ही नहीं है — वो Present माने जाते हैं, इसलिए
 // "present" का मतलब हर जगह: status "leave" नहीं है।
 const NOT_LEAVE = { $ne: "leave" };
+const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 /* =====================================================
    MARK PRESENT
@@ -255,13 +256,187 @@ router.post("/mark-many", async (req, res) => {
 });
 
 /* =====================================================
+   ATTENDANCE SHEET — काग़ज़ की Sheet की फोटो से Attendance
+   ---------------------------------------------------
+   GET  /api/attendance/sheet-scan/status   → Gemini key लगी है या नहीं
+   POST /api/attendance/sheet-scan          → फोटो पढ़कर हर बच्चे का P / A / L लौटाता है
+   POST /api/attendance/sheet-apply         → जाँचे हुए नतीजे Save करता है
+
+   Render के Environment में चाहिए:
+     GEMINI_API_KEY  (Google AI Studio से मुफ़्त key)
+     GEMINI_MODEL    (वैकल्पिक — ना दें तो नीचे वाला default चलेगा)
+   पढ़ने का काम सिर्फ़ "सुझाव" है — Save से पहले स्क्रीन पर आप जाँचकर
+   ठीक करते हैं, इसलिए सीधे कुछ भी अपने-आप Save नहीं होता।
+===================================================== */
+const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash";
+const SCAN_MARKS = ["P", "A", "L", "B", "?"];
+
+router.get("/sheet-scan/status", (req, res) => {
+  res.json({ success: true, configured: !!process.env.GEMINI_API_KEY, model: GEMINI_MODEL });
+});
+
+function buildSheetPrompt({ date, monthLabel, batchName, students }) {
+  const day = Number(date.slice(8, 10));
+  const list = students.map(s => `${ s.n }. ${ s.name }`).join("\n");
+  return [
+    "You are reading photographs of a printed school/coaching attendance sheet that a teacher filled in by hand.",
+    `Batch: ${ batchName || "-" }. Sheet month: ${ monthLabel }. The photos are the pages of ONE sheet, in order.`,
+    "Each page is a table: first column = serial number, second = student name, then one column per day of the month, headed by the day number (1 to 31) with a small weekday letter below it. Shaded columns are holidays.",
+    `Read ONLY the column headed ${ day } (day ${ day } of the month) and nothing else.`,
+    "In that column each student's cell contains a handwritten letter: P = present, A = absent, L = leave (informed absence).",
+    "A tick mark means P and a cross means A. Report each cell as exactly one of: P, A, L, B (cell is blank / nothing written), ? (something is written but you cannot read it with confidence).",
+    "Never guess: if unsure, use ?.",
+    "Expected students (serial. name), exactly as printed on the sheet:",
+    list,
+    "For every expected serial number return one row with the serial number n, the name you actually see printed in that row (nameOnSheet), and the mark.",
+    `Set columnFound=false if you cannot find the column for day ${ day }. Set monthMatches=false if the month printed on the sheet is not ${ monthLabel }.`
+  ].join("\n");
+}
+
+router.post("/sheet-scan", async (req, res) => {
+  const key = process.env.GEMINI_API_KEY;
+  if (!key) {
+    return res.status(503).json({ success: false, code: "NO_KEY", message: "Gemini key सेट नहीं है (Render में GEMINI_API_KEY डालें)।" });
+  }
+  const { date, monthLabel, batchName, students, images } = req.body || {};
+  const okDate = typeof date === "string" && ISO_DATE.test(date);
+  const okStudents = Array.isArray(students) && students.length > 0 && students.length <= 80 &&
+    students.every(s => s && Number.isInteger(s.n) && typeof s.name === "string");
+  const okImages = Array.isArray(images) && images.length > 0 && images.length <= 6 &&
+    images.every(i => i && /^image\/(jpeg|png|webp)$/.test(i.mime) && typeof i.data === "string" && i.data.length > 100);
+  if (!okDate || !okStudents || !okImages) {
+    return res.status(400).json({ success: false, message: "तारीख, बच्चों की सूची और 1 से 6 फोटो ज़रूरी हैं।" });
+  }
+
+  const prompt = buildSheetPrompt({
+    date,
+    monthLabel: String(monthLabel || date.slice(0, 7)).slice(0, 40),
+    batchName: String(batchName || "").slice(0, 80),
+    students: students.map(s => ({ n: s.n, name: s.name.slice(0, 80) }))
+  });
+
+  const body = {
+    contents: [{
+      role: "user",
+      parts: [
+        { text: prompt },
+        ...images.map(i => ({ inline_data: { mime_type: i.mime, data: i.data } }))
+      ]
+    }],
+    generationConfig: {
+      temperature: 0,
+      responseMimeType: "application/json",
+      responseSchema: {
+        type: "OBJECT",
+        properties: {
+          columnFound: { type: "BOOLEAN" },
+          monthMatches: { type: "BOOLEAN" },
+          rows: {
+            type: "ARRAY",
+            items: {
+              type: "OBJECT",
+              properties: {
+                n: { type: "INTEGER" },
+                nameOnSheet: { type: "STRING" },
+                mark: { type: "STRING", enum: SCAN_MARKS }
+              },
+              required: ["n", "mark"]
+            }
+          }
+        },
+        required: ["columnFound", "rows"]
+      }
+    }
+  };
+
+  try {
+    const url = `https://generativelanguage.googleapis.com/v1beta/models/${ encodeURIComponent(GEMINI_MODEL) }:generateContent`;
+    const apiRes = await fetch(url, {
+      method: "POST",
+      headers: { "Content-Type": "application/json", "x-goog-api-key": key },
+      body: JSON.stringify(body),
+      signal: AbortSignal.timeout(110000)
+    });
+    if (!apiRes.ok) {
+      const detail = await apiRes.text().catch(() => "");
+      console.error("Gemini error", apiRes.status, detail.slice(0, 400));
+      let message = `Gemini से जवाब नहीं मिला (कोड ${ apiRes.status })।`;
+      if (apiRes.status === 429) {
+        message = "Gemini की मुफ़्त सीमा अभी पूरी हो गई है — थोड़ी देर बाद कोशिश करें।";
+      } else if (apiRes.status === 400 || apiRes.status === 403) {
+        message = "Gemini ने request नहीं मानी — GEMINI_API_KEY और GEMINI_MODEL जाँचें।";
+      } else if (apiRes.status === 404) {
+        message = "यह Gemini model नहीं मिला — Render में GEMINI_MODEL बदलकर नया model नाम डालें।";
+      }
+      return res.status(502).json({ success: false, message });
+    }
+    const data = await apiRes.json();
+    const parts = (data.candidates && data.candidates[0] && data.candidates[0].content && data.candidates[0].content.parts) || [];
+    const text = parts.map(p => p.text || "").join("").replace(/```json|```/g, "").trim();
+    const parsed = JSON.parse(text);
+    const rows = (Array.isArray(parsed.rows) ? parsed.rows : [])
+      .filter(r => r && Number.isInteger(r.n))
+      .map(r => ({
+        n: r.n,
+        nameOnSheet: typeof r.nameOnSheet === "string" ? r.nameOnSheet : "",
+        mark: SCAN_MARKS.includes(r.mark) ? r.mark : "?"
+      }));
+    res.json({
+      success: true,
+      columnFound: parsed.columnFound !== false,
+      monthMatches: parsed.monthMatches !== false,
+      rows,
+      model: GEMINI_MODEL
+    });
+  } catch (error) {
+    console.error(error);
+    const timedOut = error && (error.name === "TimeoutError" || error.name === "AbortError");
+    res.status(500).json({ success: false, message: timedOut ? "Gemini ने बहुत देर लगाई — दोबारा कोशिश करें।" : "फोटो पढ़ी नहीं जा सकी — साफ़ फोटो के साथ दोबारा कोशिश करें।" });
+  }
+});
+
+/* जाँचे हुए नतीजे Save: present / leave = दर्ज, absent = उस दिन की row हटाना
+   (Absent की अलग row नहीं बनती — पूरे app में बिना row का दिन = Absent) */
+router.post("/sheet-apply", async (req, res) => {
+  const { date, batchId, items } = req.body || {};
+  const okItems = Array.isArray(items) && items.length > 0 && items.length <= 300 &&
+    items.every(i => i && typeof i.studentId === "string" && i.studentId && ["present", "leave", "absent"].includes(i.status));
+  if (typeof date !== "string" || !ISO_DATE.test(date) || !okItems) {
+    return res.status(400).json({ success: false, message: "date और items सही नहीं हैं" });
+  }
+  try {
+    const ops = items.map(item => {
+      if (item.status === "absent") {
+        return { deleteOne: { filter: { studentId: item.studentId, date } } };
+      }
+      return {
+        updateOne: {
+          filter: { studentId: item.studentId, date },
+          update: { $set: { status: item.status }, $setOnInsert: { batchId: batchId || "" } },
+          upsert: true
+        }
+      };
+    });
+    await Attendance.bulkWrite(ops, { ordered: false });
+    res.json({
+      success: true,
+      present: items.filter(i => i.status === "present").length,
+      leave: items.filter(i => i.status === "leave").length,
+      absent: items.filter(i => i.status === "absent").length
+    });
+  } catch (error) {
+    console.error(error);
+    res.status(500).json({ success: false, message: "Save नहीं हो सका" });
+  }
+});
+
+/* =====================================================
    छुट्टियों की सेटिंग
    GET  /api/attendance/config
    POST /api/attendance/config/weekly-holiday   { batchId, day | null }
    POST /api/attendance/config/festival         { date, label, batchIds }  (batchIds खाली = सभी Batch)
    POST /api/attendance/config/festival/remove  { date }
 ===================================================== */
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 router.get("/config", async (req, res) => {
   try {
