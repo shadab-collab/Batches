@@ -259,8 +259,11 @@ router.post("/mark-many", async (req, res) => {
    ATTENDANCE SHEET — काग़ज़ की Sheet की फोटो से Attendance
    ---------------------------------------------------
    GET  /api/attendance/sheet-scan/status   → Gemini key लगी है या नहीं
-   POST /api/attendance/sheet-scan          → फोटो पढ़कर हर बच्चे का P / A / L लौटाता है
-   POST /api/attendance/sheet-apply         → जाँचे हुए नतीजे Save करता है
+   POST /api/attendance/sheet-scan          → फोटो पढ़कर Sheet की हर लाइन (नाम + P/A/L/H) लौटाता है
+   POST /api/attendance/sheet-apply         → जाँचे हुए नतीजे (और अचानक छुट्टी) Save करता है
+
+   Sheet की हर लाइन उसके नाम से पहचानी जाती है (क्रम-संख्या से नहीं), इसलिए Sheet छपने के बाद
+   कोई बच्चा जुड़े / हटे / Batch बदले तो भी सब ठीक चलता है।
 
    Render के Environment में चाहिए:
      GEMINI_API_KEY  (Google AI Studio से मुफ़्त key)
@@ -269,28 +272,29 @@ router.post("/mark-many", async (req, res) => {
    ठीक करते हैं, इसलिए सीधे कुछ भी अपने-आप Save नहीं होता।
 ===================================================== */
 const GEMINI_MODEL = process.env.GEMINI_MODEL || "gemini-3.5-flash";
-const SCAN_MARKS = ["P", "A", "L", "B", "?"];
+// P उपस्थित · A अनुपस्थित · L अवकाश · H अचानक घोषित छुट्टी · B खाली खाना · ? पढ़ा नहीं गया
+const SCAN_MARKS = ["P", "A", "L", "H", "B", "?"];
 
 router.get("/sheet-scan/status", (req, res) => {
   res.json({ success: true, configured: !!process.env.GEMINI_API_KEY, model: GEMINI_MODEL });
 });
 
-function buildSheetPrompt({ date, monthLabel, batchName, students }) {
+function buildSheetPrompt({ date, monthLabel, groupLabel, blocks, knownNames }) {
   const day = Number(date.slice(8, 10));
-  const list = students.map(s => `${ s.n }. ${ s.name }`).join("\n");
   return [
-    "You are reading photographs of a printed school/coaching attendance sheet that a teacher filled in by hand.",
-    `Batch: ${ batchName || "-" }. Sheet month: ${ monthLabel }. The photos are the pages of ONE sheet, in order.`,
-    "Each page is a table: first column = serial number, second = student name, then one column per day of the month, headed by the day number (1 to 31) with a small weekday letter below it. Shaded columns are holidays.",
+    "You are reading photographs of a printed attendance sheet that a teacher filled in by hand. The photos are the pages (front and back of one paper) of ONE sheet, in order.",
+    `Sheet month: ${ monthLabel }. Batches on this sheet: ${ groupLabel }.`,
+    "Each page is a table. The table is divided into blocks. A block starts with a shaded title row naming the batch (for example 'Batch 2 · 5:00 PM'). Under the title are the student rows: serial number, student name, then one column per day of the month, headed by the day number (1 to 31) with a small weekday letter below it.",
+    "At the end of every block there are 1 or 2 EXTRA rows with no printed name (serial cell shows +). The teacher may have handwritten the name of a new student or of a student who changed batch in the name cell of such a row, and marked the days.",
     `Read ONLY the column headed ${ day } (day ${ day } of the month) and nothing else.`,
-    "In that column each student's cell contains a handwritten letter: P = present, A = absent, L = leave (informed absence).",
-    "A tick mark means P and a cross means A. Report each cell as exactly one of: P, A, L, B (cell is blank / nothing written), ? (something is written but you cannot read it with confidence).",
-    "Never guess: if unsure, use ?.",
-    "Expected students (serial. name), exactly as printed on the sheet:",
-    list,
-    "For every expected serial number return one row with the serial number n, the name you actually see printed in that row (nameOnSheet), and the mark.",
+    "In that column each cell may contain one handwritten letter: P = present, A = absent, L = leave (informed absence), H = a holiday suddenly declared that day (the teacher may have written H in every cell of the batch block).",
+    "A tick mark means P and a cross means A. Report each cell as exactly one of: P, A, L, H, B (cell is blank / nothing written), ? (something is written but you cannot read it with confidence). Never guess: if unsure, use ?.",
+    "Return one row for EVERY student row in EVERY block that has a printed name, in reading order, including rows whose cell is blank (mark B). For EXTRA rows return a row only when a name is handwritten there (set handwritten=true); skip completely empty extra rows.",
+    "For each row return: block = the batch title of the block it belongs to (exactly as printed, without the time); nameOnSheet = the name exactly as written or printed in that row (include the small identity text in brackets if printed); mark; handwritten.",
+    `Batch block titles expected: ${ blocks.join(" | ") }.`,
+    knownNames.length ? "Students known to the system (names on the sheet normally come from this list; use it only to read handwriting correctly, do not invent rows):\n" + knownNames.join("\n") : "",
     `Set columnFound=false if you cannot find the column for day ${ day }. Set monthMatches=false if the month printed on the sheet is not ${ monthLabel }.`
-  ].join("\n");
+  ].filter(Boolean).join("\n");
 }
 
 router.post("/sheet-scan", async (req, res) => {
@@ -298,21 +302,23 @@ router.post("/sheet-scan", async (req, res) => {
   if (!key) {
     return res.status(503).json({ success: false, code: "NO_KEY", message: "Gemini key सेट नहीं है (Render में GEMINI_API_KEY डालें)।" });
   }
-  const { date, monthLabel, batchName, students, images } = req.body || {};
+  const { date, monthLabel, groupLabel, blocks, knownNames, images } = req.body || {};
+  const strList = (a, max) => Array.isArray(a) && a.length <= max && a.every(x => typeof x === "string");
   const okDate = typeof date === "string" && ISO_DATE.test(date);
-  const okStudents = Array.isArray(students) && students.length > 0 && students.length <= 80 &&
-    students.every(s => s && Number.isInteger(s.n) && typeof s.name === "string");
+  const okBlocks = strList(blocks, 12) && blocks.length > 0;
+  const okNames = knownNames === undefined || strList(knownNames, 500);
   const okImages = Array.isArray(images) && images.length > 0 && images.length <= 6 &&
     images.every(i => i && /^image\/(jpeg|png|webp)$/.test(i.mime) && typeof i.data === "string" && i.data.length > 100);
-  if (!okDate || !okStudents || !okImages) {
-    return res.status(400).json({ success: false, message: "तारीख, बच्चों की सूची और 1 से 6 फोटो ज़रूरी हैं।" });
+  if (!okDate || !okBlocks || !okNames || !okImages) {
+    return res.status(400).json({ success: false, message: "तारीख, Batch की सूची और 1 से 6 फोटो ज़रूरी हैं।" });
   }
 
   const prompt = buildSheetPrompt({
     date,
     monthLabel: String(monthLabel || date.slice(0, 7)).slice(0, 40),
-    batchName: String(batchName || "").slice(0, 80),
-    students: students.map(s => ({ n: s.n, name: s.name.slice(0, 80) }))
+    groupLabel: String(groupLabel || blocks.join(", ")).slice(0, 200),
+    blocks: blocks.map(b => b.slice(0, 80)),
+    knownNames: (knownNames || []).map(n => n.slice(0, 80))
   });
 
   const body = {
@@ -336,11 +342,12 @@ router.post("/sheet-scan", async (req, res) => {
             items: {
               type: "OBJECT",
               properties: {
-                n: { type: "INTEGER" },
+                block: { type: "STRING" },
                 nameOnSheet: { type: "STRING" },
-                mark: { type: "STRING", enum: SCAN_MARKS }
+                mark: { type: "STRING", enum: SCAN_MARKS },
+                handwritten: { type: "BOOLEAN" }
               },
-              required: ["n", "mark"]
+              required: ["block", "nameOnSheet", "mark"]
             }
           }
         },
@@ -375,11 +382,12 @@ router.post("/sheet-scan", async (req, res) => {
     const text = parts.map(p => p.text || "").join("").replace(/```json|```/g, "").trim();
     const parsed = JSON.parse(text);
     const rows = (Array.isArray(parsed.rows) ? parsed.rows : [])
-      .filter(r => r && Number.isInteger(r.n))
+      .filter(r => r && typeof r.nameOnSheet === "string" && r.nameOnSheet.trim())
       .map(r => ({
-        n: r.n,
-        nameOnSheet: typeof r.nameOnSheet === "string" ? r.nameOnSheet : "",
-        mark: SCAN_MARKS.includes(r.mark) ? r.mark : "?"
+        block: typeof r.block === "string" ? r.block.trim() : "",
+        nameOnSheet: r.nameOnSheet.trim(),
+        mark: SCAN_MARKS.includes(r.mark) ? r.mark : "?",
+        handwritten: r.handwritten === true
       }));
     res.json({
       success: true,
@@ -395,34 +403,63 @@ router.post("/sheet-scan", async (req, res) => {
   }
 });
 
-/* जाँचे हुए नतीजे Save: present / leave = दर्ज, absent = उस दिन की row हटाना
-   (Absent की अलग row नहीं बनती — पूरे app में बिना row का दिन = Absent) */
+/* जाँचे हुए नतीजे Save:
+   items          : [{ studentId, batchId, status: present | leave | absent }]
+                    present / leave = दर्ज, absent = उस दिन की row हटाना
+                    (Absent की अलग row नहीं बनती — पूरे app में बिना row का दिन = Absent)
+                    batchId = बच्चे का आज का Batch, इसलिए बीच महीने Batch बदलने वाले बच्चे का
+                    रिकॉर्ड अपने-आप सही Batch में जाता है।
+   holidayBatchIds: जिन Batch की इस तारीख को अचानक छुट्टी घोषित हुई — उनकी तारीख-वाली छुट्टी
+                    में जुड़ जाती है (उस तारीख की पहले से कोई छुट्टी हो तो उसमें मिल जाती है) */
 router.post("/sheet-apply", async (req, res) => {
-  const { date, batchId, items } = req.body || {};
-  const okItems = Array.isArray(items) && items.length > 0 && items.length <= 300 &&
+  const { date } = req.body || {};
+  const items = Array.isArray(req.body && req.body.items) ? req.body.items : [];
+  const holidayBatchIds = Array.isArray(req.body && req.body.holidayBatchIds)
+    ? Array.from(new Set(req.body.holidayBatchIds.map(id => String(id)).filter(Boolean)))
+    : [];
+  const okItems = items.length <= 400 &&
     items.every(i => i && typeof i.studentId === "string" && i.studentId && ["present", "leave", "absent"].includes(i.status));
-  if (typeof date !== "string" || !ISO_DATE.test(date) || !okItems) {
+  if (typeof date !== "string" || !ISO_DATE.test(date) || !okItems || (!items.length && !holidayBatchIds.length)) {
     return res.status(400).json({ success: false, message: "date और items सही नहीं हैं" });
   }
   try {
-    const ops = items.map(item => {
-      if (item.status === "absent") {
-        return { deleteOne: { filter: { studentId: item.studentId, date } } };
-      }
-      return {
-        updateOne: {
-          filter: { studentId: item.studentId, date },
-          update: { $set: { status: item.status }, $setOnInsert: { batchId: batchId || "" } },
-          upsert: true
+    if (items.length) {
+      const ops = items.map(item => {
+        if (item.status === "absent") {
+          return { deleteOne: { filter: { studentId: item.studentId, date } } };
         }
-      };
-    });
-    await Attendance.bulkWrite(ops, { ordered: false });
+        return {
+          updateOne: {
+            filter: { studentId: item.studentId, date },
+            update: { $set: { status: item.status }, $setOnInsert: { batchId: String(item.batchId || "") } },
+            upsert: true
+          }
+        };
+      });
+      await Attendance.bulkWrite(ops, { ordered: false });
+    }
+
+    let holidaysAdded = 0;
+    if (holidayBatchIds.length) {
+      const cfg = await AttendanceConfig.findOne({ key: "main" }).lean();
+      const existing = ((cfg && cfg.holidays) || []).find(h => h.date === date);
+      const alreadyForAll = existing && (!existing.batchIds || !existing.batchIds.length);
+      if (!alreadyForAll) {
+        const merged = Array.from(new Set([...(existing ? (existing.batchIds || []) : []), ...holidayBatchIds])).sort();
+        const label = (existing && existing.label) || "अचानक छुट्टी";
+        // एक तारीख की एक ही entry रहती है — इसलिए पुरानी हटाकर मिली हुई नई डालते हैं
+        await AttendanceConfig.updateOne({ key: "main" }, { $pull: { holidays: { date } } }, { upsert: true });
+        await AttendanceConfig.updateOne({ key: "main" }, { $push: { holidays: { date, label, batchIds: merged } } });
+        holidaysAdded = holidayBatchIds.length;
+      }
+    }
+
     res.json({
       success: true,
       present: items.filter(i => i.status === "present").length,
       leave: items.filter(i => i.status === "leave").length,
-      absent: items.filter(i => i.status === "absent").length
+      absent: items.filter(i => i.status === "absent").length,
+      holidaysAdded
     });
   } catch (error) {
     console.error(error);

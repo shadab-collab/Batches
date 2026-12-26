@@ -116,7 +116,7 @@
     .sh-msg.ok{ background:#e8f5e9; color:#1b5e20 }
     .sh-msg.warn{ background:#fff8e1; color:#8a5a00 }
 
-    /* ---------- print sheet ---------- */
+    /* ---------- print sheet (A4 portrait, आगे-पीछे) ---------- */
     .sheet-scroll{
         overflow-x:auto;
         background:#e5e7eb;
@@ -124,9 +124,8 @@
     }
 
     .sheet-page{
-        width:285mm;
+        width:198mm;
         background:#fff;
-        padding:3mm 4mm;
         margin:0 auto 12px;
         box-sizing:border-box;
         color:#000
@@ -137,13 +136,16 @@
         justify-content:space-between;
         align-items:baseline;
         font-weight:700;
-        font-size:15px;
-        margin-bottom:2mm
+        font-size:13px;
+        height:7mm;
+        line-height:7mm;
+        overflow:hidden;
+        white-space:nowrap
     }
 
     .sheet-head small{
         font-weight:400;
-        font-size:12px
+        font-size:11px
     }
 
     .sheet-tbl{
@@ -161,48 +163,62 @@
     }
 
     .sheet-tbl th{
-        font-size:11px;
+        font-size:10px;
         font-weight:700;
-        height:11mm;
-        line-height:1.15
+        height:10mm;
+        line-height:1.1
     }
 
     .sheet-tbl th .wd{
-        font-size:8px;
+        font-size:7px;
         font-weight:400
     }
 
     .sheet-tbl td{
-        height:9mm
+        height:var(--rh, 7mm)
     }
 
-    .sheet-tbl .c-no{ width:8mm; font-size:11px }
-    .sheet-tbl .c-name{ width:46mm }
+    .sheet-tbl .c-no{ width:6mm; font-size:9px }
+    .sheet-tbl .c-name{ width:29mm }
 
     .sheet-tbl td.nm{
         text-align:left;
-        padding:0 1.5mm;
-        font-size:12px;
+        padding:0 1mm;
+        font-size:10px;
         white-space:nowrap;
         text-overflow:ellipsis
     }
 
     .sheet-tbl td.nm small{
-        font-size:9px;
+        font-size:7px;
         color:#444
     }
 
+    .sheet-tbl tr.blk td{
+        height:5.5mm;
+        background:#e3e3e3;
+        font-size:10px;
+        font-weight:700;
+        text-align:left;
+        padding:0 1.5mm
+    }
+
+    .sheet-tbl tr.spare td.c-no{
+        color:#777
+    }
+
     .sheet-tbl .hol{
-        background:repeating-linear-gradient(45deg,#d9d9d9,#d9d9d9 2px,#efefef 2px,#efefef 4px)
+        background:repeating-linear-gradient(45deg,#d4d4d4,#d4d4d4 2px,#efefef 2px,#efefef 4px)
     }
 
     .sheet-foot{
-        font-size:10.5px;
-        margin-top:1.5mm
+        font-size:8.5px;
+        line-height:1.35;
+        margin-top:1mm
     }
 
     @page{
-        size:A4 landscape;
+        size:A4 portrait;
         margin:6mm
     }
 
@@ -212,7 +228,6 @@
         .sheet-scroll{ overflow:visible; background:#fff; padding:0 }
         .sheet-page{
             margin:0;
-            padding:0;
             page-break-after:always;
             break-after:page
         }
@@ -355,6 +370,67 @@
     }
 
     .rv-save .sh-btn{ width:100% }
+
+    .rv-sec{
+        margin-top:14px;
+        border:1px solid #e3e3e3;
+        border-radius:10px;
+        overflow:hidden
+    }
+
+    .rv-sec-head{
+        display:flex;
+        flex-wrap:wrap;
+        gap:6px 12px;
+        align-items:center;
+        justify-content:space-between;
+        background:#f3f4f6;
+        padding:8px 10px;
+        font-size:14px
+    }
+
+    .rv-holchk{
+        display:flex;
+        align-items:center;
+        gap:6px;
+        font-size:13px;
+        font-weight:600;
+        color:#8a5a00
+    }
+
+    .rv-hol{
+        font-size:13px;
+        font-weight:600;
+        color:#8a5a00
+    }
+
+    .rv-row.supp{
+        opacity:.45
+    }
+
+    .rv-row.miss{
+        background:#f7f7f7
+    }
+
+    .rv-pick{
+        grid-column:2 / 4;
+        width:100%;
+        padding:7px 6px;
+        border:1px solid #f0b400;
+        border-radius:8px;
+        font-size:14px;
+        background:#fffdf3
+    }
+
+    .rv-tag{
+        display:inline-block;
+        font-size:11px;
+        padding:1px 7px;
+        border-radius:999px;
+        background:#e8eaf6;
+        color:#3949ab;
+        margin-left:4px
+    }
 </style>
 </head>
 <body>
@@ -374,8 +450,8 @@
 <!-- =====================  SHEET PRINT  ===================== -->
 <div class="sh-section on" id="secPrint" style="display:none;">
     <div class="sh-ctl no-print">
-        <label>Batch
-            <select id="printBatch" onchange="renderSheets()"></select>
+        <label>Batch ग्रुप
+            <select id="printGroup" onchange="renderSheets()"></select>
         </label>
         <label>महीना
             <input type="month" id="printMonth" onchange="renderSheets()">
@@ -383,17 +459,21 @@
         <button class="sh-btn" onclick="window.print()">🖨️ प्रिंट करें</button>
     </div>
     <div class="sh-note no-print">
-        A4 पर <b>Landscape</b> में प्रिंट कीजिए। हर दिन के खाने में <b>P</b> (उपस्थित), <b>A</b> (अनुपस्थित) या <b>L</b> (अवकाश) साफ़ बड़े अक्षर में लिखिए।
-        धूसर (धारीदार) दिन छुट्टी के हैं — वहाँ कुछ मत लिखिए। बच्चा बाद में जुड़े या हटे तो नई Sheet निकालना सबसे अच्छा रहता है।
+        A4 <b>Portrait</b> में प्रिंट कीजिए, प्रिंट विंडो में <b>दोनों तरफ़ (Two-sided / Duplex, long edge)</b> चुनिए — एक ग्रुप के 2 पेज एक कागज़ के आगे-पीछे आएँगे।
+        हर खाने में <b>P</b> (उपस्थित), <b>A</b> (अनुपस्थित) या <b>L</b> (अवकाश) साफ़ बड़े अक्षर में लिखिए।<br>
+        <b>H</b> = अचानक घोषित छुट्टी: उस दिन उस Batch के <u>सारे खानों में H</u> लिख दीजिए — Upload पर सिस्टम खुद पहचानकर उस Batch की छुट्टी दर्ज करने को पूछेगा।<br>
+        <b>बीच महीने Batch बदलने / नए जुड़ने वाले बच्चे:</b> हर Batch के नीचे "+" वाली खाली लाइनों में उसका नाम हाथ से लिखकर निशान लगाइए। पुरानी Sheet दोबारा छापने की ज़रूरत नहीं।
+        धारीदार दिन = पहले से तय छुट्टी (वहाँ कुछ मत लिखिए)।
     </div>
+    <div id="sheetInfo" class="sh-msg no-print" style="display:none;"></div>
     <div class="sheet-scroll"><div id="sheetArea"></div></div>
 </div>
 
 <!-- =====================  SHEET UPLOAD  ===================== -->
 <div class="sh-section no-print" id="secUpload" style="display:none;">
     <div class="sh-ctl">
-        <label>Batch
-            <select id="scanBatch" onchange="resetScan()"></select>
+        <label>Batch ग्रुप
+            <select id="scanGroup" onchange="resetScan()"></select>
         </label>
         <label>तारीख
             <input type="date" id="scanDate" onchange="resetScan()">
@@ -405,7 +485,7 @@
     <input type="file" id="scanFiles" accept="image/*" multiple style="display:none;" onchange="onFilesChosen()">
     <button class="sh-btn light" onclick="document.getElementById('scanFiles').click()">📷 Sheet की फोटो चुनें / खींचें</button>
     <div class="sh-thumbs" id="scanThumbs"></div>
-    <div class="sh-note">टिप: Sheet को सीधा रखकर, पूरी Sheet एक फ्रेम में, अच्छी रोशनी में फोटो लें। एक से ज़्यादा पेज हों तो सारे पेज चुनें।</div>
+    <div class="sh-note">टिप: Sheet को सीधा रखकर, पूरा पेज एक फ्रेम में, अच्छी रोशनी में फोटो लें। आगे और पीछे — दोनों पेज की फोटो चुनिए।</div>
     <button class="sh-btn" id="scanBtn" onclick="runScan()">🔍 Sheet पढ़ें</button>
 
     <div id="scanMsg"></div>
@@ -417,7 +497,7 @@
             3) Gemini जो जवाब दे उसे यहाँ चिपकाकर "नतीजा लगाएँ" दबाइए।
         </div>
         <button class="sh-btn light" onclick="copyPrompt()">📋 Prompt कॉपी करें</button>
-        <textarea id="manualText" placeholder="Gemini का जवाब यहाँ चिपकाएँ (जैसे  1: P  2: A  3: L ...)"></textarea>
+        <textarea id="manualText" placeholder="Gemini का जवाब यहाँ चिपकाएँ (हर लाइन:  Batch 1 | Zishan | P )"></textarea>
         <button class="sh-btn" onclick="applyManual()">नतीजा लगाएँ</button>
     </details>
 
@@ -428,15 +508,24 @@
 const WEEKDAYS = ["रविवार", "सोमवार", "मंगलवार", "बुधवार", "गुरुवार", "शुक्रवार", "शनिवार"];
 const WD_SHORT = ["र", "सो", "मं", "बु", "गु", "शु", "श"];
 const MONTHS = ["जनवरी", "फ़रवरी", "मार्च", "अप्रैल", "मई", "जून", "जुलाई", "अगस्त", "सितंबर", "अक्टूबर", "नवंबर", "दिसंबर"];
-const ROWS_PER_PAGE = 19;
+
+const BATCHES_PER_SHEET = 5;   // एक ग्रुप (2 पेज, आगे-पीछे) में कितने Batch
 const MAX_PHOTOS = 6;
+
+/* A4 portrait का नाप (mm) — 6mm margin छोड़कर */
+const PAGE_ROWS_AREA = 246;    // एक पेज पर Batch-blocks के लिए बची ऊँचाई
+const TITLE_H = 5.5;           // Batch के नाम वाली पट्टी
+const MIN_ROW_H = 5.75;
+const MAX_ROW_H = 8;
+const TARGET_PAGES = [2, 4, 6, 8];
 
 let batches = [];
 let weeklyByBatch = {};
 let festivals = [];
 let scanConfigured = false;
+let allStudents = [];     // सभी Batch के सारे बच्चे (नाम से पहचान के लिए)
 let photos = [];          // [{ name, mime, data (base64 बिना prefix), url }]
-let review = null;        // { batch, students, date, rows:[{...}] }
+let review = null;
 
 /* ---------- helpers ---------- */
 
@@ -494,6 +583,49 @@ function studentLabel(s) {
   return s.identity ? `${ s.name } (${ s.identity })` : s.name;
 }
 
+function formatTime(t) {
+  if (!t || !/^\d{1,2}:\d{2}$/.test(t)) {
+    return "";
+  }
+  let [h, m] = t.split(":").map(Number);
+  const ap = h >= 12 ? "PM" : "AM";
+  h = h % 12 || 12;
+  return `${ h }:${ pad(m) } ${ ap }`;
+}
+
+function normName(s) {
+  return String(s || "").toLowerCase().replace(/[^\p{L}\p{M}\p{N}]/gu, "");
+}
+
+/* ---------- Batch ग्रुप (5-5 के) ---------- */
+
+function groupCount() {
+  return Math.ceil(batches.length / BATCHES_PER_SHEET);
+}
+
+function groupBatches(g) {
+  return batches.slice(g * BATCHES_PER_SHEET, (g + 1) * BATCHES_PER_SHEET);
+}
+
+function groupLabel(g) {
+  const list = groupBatches(g);
+  if (!list.length) {
+    return "";
+  }
+  return list.length === 1 ? list[0].name : `${ list[0].name } से ${ list[list.length - 1].name }`;
+}
+
+function groupOptionsHtml(withAll) {
+  let html = "";
+  for (let g = 0; g < groupCount(); g++) {
+    html += `<option value="${ g }">ग्रुप ${ g + 1 }: ${ esc(groupLabel(g)) }</option>`;
+  }
+  if (withAll && groupCount() > 1) {
+    html += `<option value="all">सभी ग्रुप (पूरा महीना)</option>`;
+  }
+  return html;
+}
+
 /* ---------- load ---------- */
 
 async function init() {
@@ -519,9 +651,24 @@ async function init() {
   }
   status.style.display = "none";
 
-  const options = batches.map((b, i) => `<option value="${ i }">${ esc(b.name) }</option>`).join("");
-  document.getElementById("printBatch").innerHTML = options;
-  document.getElementById("scanBatch").innerHTML = options;
+  allStudents = [];
+  batches.forEach((b, bi) => {
+    (b.students || []).forEach(s => {
+      allStudents.push({
+        id: s.id,
+        name: s.name,
+        identity: s.identity || "",
+        label: studentLabel(s),
+        bi,
+        batchKey: batchKey(b),
+        nn: normName(s.name),
+        nl: normName(studentLabel(s))
+      });
+    });
+  });
+
+  document.getElementById("printGroup").innerHTML = groupOptionsHtml(true);
+  document.getElementById("scanGroup").innerHTML = groupOptionsHtml(false);
 
   const today = todayISO();
   document.getElementById("printMonth").value = today.slice(0, 7);
@@ -530,7 +677,7 @@ async function init() {
   dateInput.value = today;
 
   document.getElementById("scanHelp").textContent = scanConfigured
-    ? "फोटो चुनकर \"Sheet पढ़ें\" दबाइए — AI हर बच्चे का P / A / L पढ़ेगा, फिर आप जाँचकर Save करेंगे।"
+    ? "फोटो चुनकर \"Sheet पढ़ें\" दबाइए — AI हर बच्चे का P / A / L / H पढ़ेगा, फिर आप जाँचकर Save करेंगे।"
     : "Gemini key अभी सेट नहीं है, इसलिए नीचे \"Gemini ऐप से करें\" वाला तरीका चलाइए (या Render में GEMINI_API_KEY डालकर सीधा पढ़वाइए)।";
   if (!scanConfigured) {
     document.getElementById("manualBox").open = true;
@@ -550,65 +697,203 @@ function showTab(which) {
 }
 
 /* =====================================================
-   SHEET PRINT
+   SHEET PRINT — A4 portrait, एक ग्रुप = 2 पेज (आगे-पीछे)
+   सारे बच्चे उतने पेज में अपने-आप फिट होते हैं: पंक्ति की ऊँचाई
+   (8mm से 5.75mm तक) घटती-बढ़ती है। फिर भी न आएँ तो 4 पेज (2 कागज़)।
 ===================================================== */
 
-function renderSheets() {
-  const bi = Number(document.getElementById("printBatch").value);
-  const ym = document.getElementById("printMonth").value;
-  const area = document.getElementById("sheetArea");
-  const batch = batches[bi];
-  if (!batch || !ym) {
-    area.innerHTML = "";
-    return;
+/* blocks = [{ batch, students }] — entries को पेजों में बाँटता है */
+function packBlocks(blocks, h, spare, allowSplit) {
+  const pages = [];
+  let cur = [];
+  let used = 0;
+  let serial = 0;
+  const EPS = 1e-6;
+
+  const flush = () => {
+    if (cur.length) {
+      pages.push(cur);
+    }
+    cur = [];
+    used = 0;
+  };
+
+  blocks.forEach(block => {
+    const entries = block.students.map(s => ({ t: "row", batch: block.batch, student: s, serial: ++serial }));
+    for (let i = 0; i < spare; i++) {
+      entries.push({ t: "spare", batch: block.batch });
+    }
+    const need = TITLE_H + entries.length * h;
+
+    if (need <= PAGE_ROWS_AREA - used + EPS) {
+      cur.push({ t: "title", batch: block.batch, cont: false }, ...entries);
+      used += need;
+      return;
+    }
+    if (!allowSplit && need <= PAGE_ROWS_AREA + EPS) {
+      flush();
+      cur.push({ t: "title", batch: block.batch, cont: false }, ...entries);
+      used += need;
+      return;
+    }
+    // Block को दो पेज में बाँटना (या वह खुद एक पूरे पेज से बड़ा है)
+    let idx = 0;
+    let first = true;
+    while (idx < entries.length) {
+      if (PAGE_ROWS_AREA - used < TITLE_H + 2 * h - EPS) {
+        flush();
+      }
+      cur.push({ t: "title", batch: block.batch, cont: !first });
+      used += TITLE_H;
+      const fit = Math.max(1, Math.floor((PAGE_ROWS_AREA - used + EPS) / h));
+      const take = entries.slice(idx, idx + fit);
+      cur.push(...take);
+      used += take.length * h;
+      idx += take.length;
+      first = false;
+      if (idx < entries.length) {
+        flush();
+      }
+    }
+  });
+  flush();
+  return pages;
+}
+
+function bestFit(blocks, target, spare) {
+  let hA = null;
+  let hS = null;
+  for (let h = MAX_ROW_H; h >= MIN_ROW_H - 1e-9; h -= 0.25) {
+    if (hA === null && packBlocks(blocks, h, spare, false).length <= target) {
+      hA = h;
+    }
+    if (hS === null && packBlocks(blocks, h, spare, true).length <= target) {
+      hS = h;
+    }
+    if (hA !== null && hS !== null) {
+      break;
+    }
   }
-  const students = batch.students || [];
-  if (!students.length) {
-    area.innerHTML = `<div class="sh-msg warn">इस Batch में कोई Student नहीं है।</div>`;
-    return;
+  if (hA === null && hS === null) {
+    return null;
+  }
+  const useSplit = hS !== null && (hA === null || hS - hA >= 0.75);
+  return { h: useSplit ? hS : hA, split: useSplit, spare };
+}
+
+function layoutGroup(g) {
+  const blocks = groupBatches(g).map(b => ({ batch: b, students: b.students || [] }));
+  const make = fit => {
+    const pages = packBlocks(blocks, fit.h, fit.spare, fit.split);
+    return { pages, h: fit.h, spare: fit.spare, split: fit.split };
+  };
+  for (const target of TARGET_PAGES) {
+    const c2 = bestFit(blocks, target, 2);
+    if (c2 && c2.h >= 6) {
+      return make(c2);
+    }
+    const c1 = bestFit(blocks, target, 1);
+    if (c1 && c1.h >= 6) {
+      return make(c1);
+    }
+    const any = c2 && c1 ? (c1.h > c2.h + 0.5 ? c1 : c2) : (c2 || c1);
+    if (any) {
+      return make(any);
+    }
+  }
+  return make({ h: MIN_ROW_H, split: true, spare: 1 });
+}
+
+function renderGroupHtml(g, ym) {
+  const layout = layoutGroup(g);
+  const pages = layout.pages.slice();
+  if (pages.length % 2 === 1) {
+    pages.push([]);   // आगे-पीछे जोड़ी पूरी रखने को खाली पिछला पेज
   }
   const { y, m } = parseISO(ym + "-01");
   const daysInMonth = new Date(y, m, 0).getDate();
-  const days = [];
+
+  const dayMeta = [];
   for (let d = 1; d <= daysInMonth; d++) {
-    const iso = `${ y }-${ pad(m) }-${ pad(d) }`;
-    days.push({ d, wd: weekdayOf(iso), hol: !!holidayInfo(batch, iso) });
+    dayMeta.push({ d, wd: weekdayOf(`${ y }-${ pad(m) }-${ pad(d) }`) });
   }
+  const headCells = dayMeta.map(x => `<th><div>${ x.d }</div><div class="wd">${ WD_SHORT[x.wd] }</div></th>`).join("");
 
-  const pages = [];
-  for (let i = 0; i < students.length; i += ROWS_PER_PAGE) {
-    pages.push(students.slice(i, i + ROWS_PER_PAGE));
-  }
+  const holCache = {};
+  const cellsFor = batch => {
+    const key = batchKey(batch);
+    if (!holCache[key]) {
+      holCache[key] = dayMeta.map(x => `<td class="${ holidayInfo(batch, `${ y }-${ pad(m) }-${ pad(x.d) }`) ? "hol" : "" }"></td>`).join("");
+    }
+    return holCache[key];
+  };
 
-  const headCells = days.map(x => `<th class="${ x.hol ? "hol" : "" }"><div>${ x.d }</div><div class="wd">${ WD_SHORT[x.wd] }</div></th>`).join("");
-
-  area.innerHTML = pages.map((chunk, pi) => {
-    const rows = chunk.map((s, ri) => {
-      const serial = pi * ROWS_PER_PAGE + ri + 1;
-      const cells = days.map(x => `<td class="${ x.hol ? "hol" : "" }"></td>`).join("");
-      return `<tr><td class="c-no">${ serial }</td><td class="nm">${ esc(s.name) }${ s.identity ? ` <small>(${ esc(s.identity) })</small>` : "" }</td>${ cells }</tr>`;
+  const label = groupLabel(g);
+  const html = pages.map((entries, pi) => {
+    const rows = entries.map(e => {
+      if (e.t === "title") {
+        const time = formatTime(e.batch.time);
+        return `<tr class="blk"><td colspan="${ 2 + daysInMonth }">${ esc(e.batch.name) }${ time ? ` · ${ time }` : "" }${ e.cont ? " (जारी)" : "" }</td></tr>`;
+      }
+      if (e.t === "spare") {
+        return `<tr class="spare"><td class="c-no">+</td><td class="nm"></td>${ cellsFor(e.batch) }</tr>`;
+      }
+      const s = e.student;
+      return `<tr><td class="c-no">${ e.serial }</td><td class="nm">${ esc(s.name) }${ s.identity ? ` <small>(${ esc(s.identity) })</small>` : "" }</td>${ cellsFor(e.batch) }</tr>`;
     }).join("");
     return `
-        <div class="sheet-page">
+        <div class="sheet-page" style="--rh:${ layout.h }mm">
             <div class="sheet-head">
-                <span>${ esc(batch.name) } — ${ esc(monthLabelOf(ym)) }</span>
-                <small>पेज ${ pi + 1} / ${ pages.length }</small>
+                <span>${ esc(monthLabelOf(ym)) } — ${ esc(label) }</span>
+                <small>पेज ${ pi + 1 } / ${ pages.length } ${ pi % 2 === 0 ? "(आगे)" : "(पीछे)" }</small>
             </div>
             <table class="sheet-tbl">
                 <thead><tr><th class="c-no">क्र.</th><th class="c-name">नाम</th>${ headCells }</tr></thead>
                 <tbody>${ rows }</tbody>
             </table>
-            <div class="sheet-foot">P = उपस्थित &nbsp;·&nbsp; A = अनुपस्थित &nbsp;·&nbsp; L = अवकाश (बोलकर छुट्टी) &nbsp;·&nbsp; धारीदार दिन = छुट्टी (खाली छोड़ें)</div>
+            <div class="sheet-foot">P = उपस्थित · A = अनुपस्थित · L = अवकाश · H = अचानक घोषित छुट्टी (उस Batch के सारे खानों में H) · धारीदार = पहले से तय छुट्टी · "+" लाइन = बीच महीने जुड़े / Batch बदलने वाले बच्चे का नाम हाथ से लिखें</div>
         </div>`;
   }).join("");
+
+  const total = groupBatches(g).reduce((n, b) => n + (b.students || []).length, 0);
+  return { html, pages: pages.length, layout, total };
+}
+
+function renderSheets() {
+  const sel = document.getElementById("printGroup").value;
+  const ym = document.getElementById("printMonth").value;
+  const area = document.getElementById("sheetArea");
+  const info = document.getElementById("sheetInfo");
+  if (!ym || sel === "") {
+    area.innerHTML = "";
+    info.style.display = "none";
+    return;
+  }
+  const groups = sel === "all" ? Array.from({ length: groupCount() }, (_, i) => i) : [Number(sel)];
+  let html = "";
+  const notes = [];
+  let warn = false;
+  groups.forEach(g => {
+    const r = renderGroupHtml(g, ym);
+    html += r.html;
+    const sheets = r.pages / 2;
+    notes.push(`ग्रुप ${ g + 1 } (${ groupLabel(g) }): ${ r.total } बच्चे → ${ r.pages } पेज (${ sheets } कागज़ आगे-पीछे)`);
+    if (r.pages > 2) {
+      warn = true;
+    }
+  });
+  area.innerHTML = html;
+  info.className = "sh-msg no-print " + (warn ? "warn" : "ok");
+  info.innerHTML = notes.join("<br>") + (warn ? "<br>⚠️ बच्चे ज़्यादा होने से 2 पेज में नहीं समाए, इसलिए ज़्यादा पेज लगे हैं।" : "");
+  info.style.display = "block";
 }
 
 /* =====================================================
    SHEET UPLOAD
 ===================================================== */
 
-function currentScanBatch() {
-  return batches[Number(document.getElementById("scanBatch").value)];
+function currentGroup() {
+  return Number(document.getElementById("scanGroup").value);
 }
 
 function resetScan() {
@@ -682,29 +967,27 @@ function removePhoto(i) {
 }
 
 function scanContext() {
-  const batch = currentScanBatch();
+  const g = currentGroup();
   const date = document.getElementById("scanDate").value;
-  if (!batch || !date) {
+  const gb = groupBatches(g);
+  if (!gb.length || !date) {
     return null;
   }
-  const students = batch.students || [];
   return {
-    batch,
+    group: g,
+    groupBatches: gb,
     date,
-    students,
-    list: students.map((s, i) => ({ n: i + 1, name: studentLabel(s) })),
-    monthLabel: monthLabelOf(date.slice(0, 7))
+    monthLabel: monthLabelOf(date.slice(0, 7)),
+    groupLabel: groupLabel(g),
+    blocks: gb.map(b => b.name),
+    knownNames: allStudents.map(s => s.label).slice(0, 500)
   };
 }
 
 async function runScan() {
   const ctx = scanContext();
   if (!ctx) {
-    setMsg("Batch और तारीख चुनिए।", "warn");
-    return;
-  }
-  if (!ctx.students.length) {
-    setMsg("इस Batch में कोई Student नहीं है।", "warn");
+    setMsg("ग्रुप और तारीख चुनिए।", "warn");
     return;
   }
   if (!photos.length) {
@@ -722,8 +1005,9 @@ async function runScan() {
       body: JSON.stringify({
         date: ctx.date,
         monthLabel: ctx.monthLabel,
-        batchName: ctx.batch.name,
-        students: ctx.list,
+        groupLabel: ctx.groupLabel,
+        blocks: ctx.blocks,
+        knownNames: ctx.knownNames,
         images: photos.map(p => ({ mime: p.mime, data: p.data }))
       })
     });
@@ -758,23 +1042,26 @@ async function runScan() {
 function buildManualPrompt(ctx) {
   const day = Number(ctx.date.slice(8, 10));
   return [
-    "यह एक हाथ से भरी हुई छपी Attendance Sheet की फोटो है (Batch: " + ctx.batch.name + ", महीना: " + ctx.monthLabel + ").",
-    "Table में पहला कॉलम क्रम-संख्या, दूसरा नाम, फिर महीने की हर तारीख (1 से 31) का एक कॉलम है।",
+    "यह एक हाथ से भरी हुई छपी Attendance Sheet की फोटो है (आगे और पीछे के पेज, एक ही Sheet)। महीना: " + ctx.monthLabel + ". Batch: " + ctx.groupLabel + ".",
+    "Table में हर Batch का एक ब्लॉक है (ऊपर Batch के नाम की पट्टी)। ब्लॉक में बच्चों की लाइनें हैं: क्रम, नाम, फिर महीने की हर तारीख (1 से 31) का कॉलम।",
+    "हर ब्लॉक के अंत में 1-2 \"+\" वाली खाली लाइनें हैं — उनमें टीचर ने किसी नए / Batch बदलने वाले बच्चे का नाम हाथ से लिखा हो सकता है।",
     "सिर्फ़ तारीख " + day + " वाला कॉलम पढ़ो, और कोई कॉलम नहीं।",
-    "हर खाने में P (उपस्थित), A (अनुपस्थित) या L (अवकाश) लिखा है। खाली खाना = B, पढ़ा न जाए = ?",
-    "अंदाज़ा मत लगाओ — शक हो तो ? लिखो।",
-    "जवाब सिर्फ़ इस रूप में दो, हर बच्चे की एक लाइन, बिना किसी और शब्द के:",
-    "क्रम: निशान   (जैसे  1: P)",
+    "हर खाने में P (उपस्थित), A (अनुपस्थित), L (अवकाश) या H (अचानक घोषित छुट्टी) लिखा है। खाली खाना = B, पढ़ा न जाए = ? (अंदाज़ा मत लगाओ — शक हो तो ?)।",
+    "हर बच्चे की लाइन के लिए (खाली निशान वाली भी) एक लाइन दो। \"+\" वाली लाइन तभी दो जब उसमें नाम लिखा हो।",
+    "जवाब सिर्फ़ इस रूप में दो, बिना किसी और शब्द के:",
+    "Batch का नाम | बच्चे का नाम | निशान",
+    "(जैसे:  Batch 1 | Zishan | P )",
     "",
-    "बच्चों की सूची (क्रम. नाम):",
-    ...ctx.list.map(s => `${ s.n }. ${ s.name }`)
+    "इस ग्रुप के Batch: " + ctx.blocks.join(", "),
+    "सिस्टम के बच्चों के नाम (लिखावट सही पढ़ने में मदद के लिए):",
+    ...ctx.knownNames
   ].join("\n");
 }
 
 async function copyPrompt() {
   const ctx = scanContext();
-  if (!ctx || !ctx.students.length) {
-    setMsg("पहले Batch और तारीख चुनिए।", "warn");
+  if (!ctx) {
+    setMsg("पहले ग्रुप और तारीख चुनिए।", "warn");
     return;
   }
   const text = buildManualPrompt(ctx);
@@ -792,29 +1079,36 @@ async function copyPrompt() {
 function parseManualText(text) {
   const rows = [];
   text.split(/\r?\n/).forEach(line => {
-    const m = line.match(/^\s*[*\-•]?\s*\**\s*(\d{1,3})\s*[.):\-–|]?\s*(.*)$/);
-    if (!m) {
+    if (!line.includes("|")) {
       return;
     }
-    const rest = m[2];
-    const marks = Array.from(rest.matchAll(/(?:^|[\s:\-–|,(*])([PALBplab?])(?=$|[\s,.)*])/g));
-    if (!marks.length) {
+    const parts = line.split("|").map(p => p.replace(/[*`]/g, "").trim());
+    if (parts.length < 2) {
       return;
     }
-    rows.push({ n: Number(m[1]), mark: marks[marks.length - 1][1].toUpperCase(), nameOnSheet: "" });
+    const mark = parts[parts.length - 1].toUpperCase().replace(/[^PALHB?]/g, "");
+    if (mark.length !== 1) {
+      return;
+    }
+    const nameSeen = parts[parts.length - 2];
+    const block = parts.length >= 3 ? parts[0].replace(/^[-•\d.\s)]+(?=\S)/, "").trim() : "";
+    if (!nameSeen) {
+      return;
+    }
+    rows.push({ block, nameSeen, mark, handwritten: false });
   });
-  return rows;
+  return rows.map(r => ({ block: r.block, nameOnSheet: r.nameSeen, mark: r.mark, handwritten: false }));
 }
 
 async function applyManual() {
   const ctx = scanContext();
-  if (!ctx || !ctx.students.length) {
-    setMsg("पहले Batch और तारीख चुनिए।", "warn");
+  if (!ctx) {
+    setMsg("पहले ग्रुप और तारीख चुनिए।", "warn");
     return;
   }
   const rows = parseManualText(document.getElementById("manualText").value);
   if (!rows.length) {
-    setMsg("जवाब में कोई \"क्रम: निशान\" वाली लाइन नहीं मिली।", "err");
+    setMsg("जवाब में कोई \"Batch | नाम | निशान\" वाली लाइन नहीं मिली।", "err");
     return;
   }
   setMsg("");
@@ -827,138 +1121,338 @@ async function applyManual() {
 
 /* =====================================================
    REVIEW (जाँच-स्क्रीन) — Save से पहले सब कुछ आप देखते और सुधारते हैं
+   Sheet की हर लाइन उसके नाम से बच्चे से जोड़ी जाती है (क्रम से नहीं),
+   इसलिए Sheet छपने के बाद Batch बदलने / जुड़ने वाले बच्चे भी पकड़ में आते हैं।
 ===================================================== */
 
-function normName(s) {
-  return String(s || "").toLowerCase().replace(/[^\p{L}\p{N}]/gu, "");
+function lev(a, b) {
+  const m = a.length;
+  const n = b.length;
+  if (!m) {
+    return n;
+  }
+  if (!n) {
+    return m;
+  }
+  let prev = Array.from({ length: n + 1 }, (_, j) => j);
+  for (let i = 1; i <= m; i++) {
+    const cur = [i];
+    for (let j = 1; j <= n; j++) {
+      cur[j] = Math.min(prev[j] + 1, cur[j - 1] + 1, prev[j - 1] + (a[i - 1] === b[j - 1] ? 0 : 1));
+    }
+    prev = cur;
+  }
+  return prev[n];
 }
 
-function namesDiffer(expected, seen) {
-  const a = normName(expected);
-  const b = normName(seen);
+function sim(a, b) {
   if (!a || !b) {
-    return false;
+    return 0;
   }
-  return !(a.includes(b) || b.includes(a));
+  return 1 - lev(a, b) / Math.max(a.length, b.length);
+}
+
+function matchStudent(nameSeen, blockBatch) {
+  const n = normName(nameSeen);
+  if (!n) {
+    return { student: null, kind: "none" };
+  }
+  const exact = allStudents.filter(s => s.nn === n || s.nl === n);
+  if (exact.length === 1) {
+    return { student: exact[0], kind: "exact" };
+  }
+  if (exact.length > 1) {
+    const inBlock = blockBatch ? exact.filter(s => s.batchKey === batchKey(blockBatch)) : [];
+    if (inBlock.length === 1) {
+      return { student: inBlock[0], kind: "exact" };
+    }
+    return { student: inBlock[0] || exact[0], kind: "fuzzy" };
+  }
+  const scored = allStudents
+    .map(s => ({ s, sc: Math.max(sim(n, s.nn), sim(n, s.nl)) }))
+    .sort((x, y) => y.sc - x.sc);
+  const best = scored[0];
+  const second = scored[1];
+  if (best && best.sc >= 0.72 && (!second || best.sc - second.sc >= 0.08)) {
+    return { student: best.s, kind: "fuzzy" };
+  }
+  return { student: null, kind: "none" };
+}
+
+function findBlockBatch(gb, block) {
+  const n = normName(String(block || "").replace(/[·•].*$/, ""));
+  if (!n) {
+    return null;
+  }
+  return gb.find(b => normName(b.name) === n) || gb.find(b => n.includes(normName(b.name)) || normName(b.name).includes(n)) || null;
 }
 
 const MARK_TO_FINAL = { P: "present", A: "absent", L: "leave" };
+
+function defaultFinal(mark) {
+  return MARK_TO_FINAL[mark] || "skip";
+}
 
 async function buildReview(ctx, scanRows, notes) {
   const onRes = await fetch(`/api/attendance/on/${ ctx.date }`).then(r => r.json());
   const presentSet = new Set(onRes.success ? onRes.studentIds : []);
   const leaveSet = new Set(onRes.success ? (onRes.leaveIds || []) : []);
+  const currentOf = id => (presentSet.has(id) ? "present" : (leaveSet.has(id) ? "leave" : "none"));
 
-  const byN = new Map();
-  scanRows.forEach(r => byN.set(r.n, r));
-
-  const rows = ctx.students.map((s, i) => {
-    const n = i + 1;
-    const r = byN.get(n);
-    const mark = r ? r.mark : "?";
-    const current = presentSet.has(s.id) ? "present" : (leaveSet.has(s.id) ? "leave" : "none");
-    const final = MARK_TO_FINAL[mark] || "skip";
+  const rows = scanRows.map((r, i) => {
+    const blockBatch = findBlockBatch(ctx.groupBatches, r.block);
+    const m = matchStudent(r.nameOnSheet, blockBatch);
     return {
-      student: s,
-      n,
-      mark,
-      missing: !r,
-      current,
-      final,
-      nameSeen: r ? r.nameOnSheet : "",
-      nameBad: r ? namesDiffer(studentLabel(s), r.nameOnSheet) && namesDiffer(s.name, r.nameOnSheet) : false
+      uid: i,
+      block: r.block,
+      blockBatch,
+      nameSeen: r.nameOnSheet,
+      mark: r.mark,
+      handwritten: !!r.handwritten,
+      student: m.student,
+      kind: m.kind,
+      // नाम से बच्चा न मिले तो पहले चुनवाते हैं — तब तक "छोड़ें"
+      final: m.student ? defaultFinal(r.mark) : "skip",
+      dup: false,
+      missing: false
     };
   });
 
-  review = { ctx, rows, notes: notes || [] };
+  // एक ही बच्चा दो लाइनों में (जैसे Batch बदला: पुरानी लाइन + "+" लाइन) — जिसमें निशान है वही रखें
+  const byStudent = new Map();
+  rows.forEach(r => {
+    if (r.student) {
+      if (!byStudent.has(r.student.id)) {
+        byStudent.set(r.student.id, []);
+      }
+      byStudent.get(r.student.id).push(r);
+    }
+  });
+  byStudent.forEach(list => {
+    if (list.length < 2) {
+      return;
+    }
+    const marked = list.filter(r => MARK_TO_FINAL[r.mark]);
+    const keep = (marked.find(r => r.handwritten) || marked[0] || list[0]);
+    list.forEach(r => {
+      r.dup = true;
+      if (r !== keep) {
+        r.final = "skip";
+      }
+    });
+  });
+
+  // Sheet में न दिखे बच्चे (बाद में जुड़े, या AI ने लाइन छोड़ दी)
+  const seen = new Set(rows.filter(r => r.student).map(r => r.student.id));
+  ctx.groupBatches.forEach(b => {
+    (b.students || []).forEach(s => {
+      if (!seen.has(s.id)) {
+        rows.push({
+          uid: rows.length,
+          block: b.name,
+          blockBatch: b,
+          nameSeen: "",
+          mark: "-",
+          handwritten: false,
+          student: allStudents.find(x => x.id === s.id) || null,
+          kind: "exact",
+          final: "skip",
+          dup: false,
+          missing: true
+        });
+      }
+    });
+  });
+
+  // हर Batch की अचानक छुट्टी
+  const holiday = {};
+  ctx.groupBatches.forEach(b => {
+    const key = batchKey(b);
+    const own = rows.filter(r => !r.missing && !r.handwritten && sectionKeyOf(ctx, r) === key);
+    const hCount = own.filter(r => r.mark === "H").length;
+    const already = holidayInfo(b, ctx.date);
+    holiday[key] = {
+      already,
+      hCount,
+      checked: !already && hCount >= 2 && hCount >= own.length * 0.5
+    };
+  });
+
+  review = { ctx, rows, holiday, notes: notes || [], currentOf };
   renderReview();
   document.getElementById("reviewBox").scrollIntoView({ behavior: "smooth", block: "start" });
 }
 
+/* कोई लाइन किस Batch के सेक्शन में दिखे */
+function sectionKeyOf(ctx, r) {
+  if (r.blockBatch) {
+    return batchKey(r.blockBatch);
+  }
+  if (r.student && ctx.groupBatches.some(b => batchKey(b) === r.student.batchKey)) {
+    return r.student.batchKey;
+  }
+  return "__other";
+}
+
+function isSuppressed(r) {
+  return !!(review.holiday[sectionKeyOf(review.ctx, r)] && review.holiday[sectionKeyOf(review.ctx, r)].checked);
+}
+
 function isFlagged(r) {
-  return r.mark === "B" || r.mark === "?" || r.missing || r.nameBad;
+  return !r.missing && (r.mark === "B" || r.mark === "?" || r.kind !== "exact" || r.dup || r.handwritten);
 }
 
 function changesOf(r) {
-  // current "none" और final "absent" — दोनों का मतलब Absent है, कोई बदलाव नहीं
-  if (r.final === "skip") {
+  if (!r.student || r.final === "skip" || isSuppressed(r)) {
     return false;
   }
+  const cur = review.currentOf(r.student.id);
   if (r.final === "absent") {
-    return r.current !== "none";
+    return cur !== "none";
   }
-  return r.current !== r.final;
+  return cur !== r.final;
 }
 
 function markText(mark) {
-  return { P: "P", A: "A", L: "L", B: "खाली", "?": "पढ़ा नहीं गया" }[mark] || mark;
+  return { P: "P", A: "A", L: "L", H: "H (छुट्टी)", B: "खाली", "?": "पढ़ा नहीं गया", "-": "-" }[mark] || mark;
 }
 
 function currentText(c) {
   return { present: "ऐप में: उपस्थित", leave: "ऐप में: अवकाश", none: "ऐप में: कुछ नहीं" }[c];
 }
 
-function renderReview() {
-  if (!review) {
-    return;
-  }
-  const { ctx, rows, notes } = review;
-  const holiday = holidayInfo(ctx.batch, ctx.date);
-  const count = f => rows.filter(r => r.final === f).length;
-  const flagged = rows.filter(isFlagged).length;
-  const changes = rows.filter(changesOf).length;
+function pickerHtml(r) {
+  const opts = allStudents
+    .slice()
+    .sort((a, b) => a.label.localeCompare(b.label))
+    .map(s => `<option value="${ esc(s.id) }" ${ r.student && r.student.id === s.id ? "selected" : "" }>${ esc(s.label) } — ${ esc(batches[s.bi].name) }</option>`)
+    .join("");
+  return `<select class="rv-pick" onchange="setStudent(${ r.uid }, this.value)"><option value="">— बच्चा चुनिए —</option>${ opts }</select>`;
+}
 
-  const noteHtml = [
-    ...notes,
-    ...(holiday ? [`ℹ️ इस दिन ${ esc(holiday.label) } है।`] : [])
-  ].map(t => `<div class="sh-msg warn">${ t }</div>`).join("");
-
-  const rowsHtml = rows.map((r, i) => {
-    const meta = [];
+function rowHtml(r) {
+  const supp = isSuppressed(r);
+  const meta = [];
+  if (!r.missing) {
     meta.push(`पढ़ा: <b>${ esc(markText(r.mark)) }</b>`);
-    meta.push(esc(currentText(r.current)));
-    if (r.nameBad) {
-      meta.push(`<b>नाम अलग पढ़ा: ${ esc(r.nameSeen) }</b>`);
-    }
-    if (changesOf(r)) {
-      meta.push("<b>बदलेगा</b>");
-    }
-    return `
-        <div class="rv-row ${ isFlagged(r) ? "flag" : "" }">
-            <span>${ r.n }.</span>
-            <span class="rv-name">${ esc(studentLabel(r.student)) }</span>
-            <select class="${ { present: "p", absent: "a", leave: "l", skip: "" }[r.final] }" onchange="setFinal(${ i }, this.value)">
+  } else {
+    meta.push("Sheet में नहीं दिखा (बाद में जुड़ा, या लाइन छूट गई)");
+  }
+  if (r.student) {
+    meta.push(esc(currentText(review.currentOf(r.student.id))));
+  }
+  if (r.kind === "fuzzy") {
+    meta.push(`<b>Sheet पर: ${ esc(r.nameSeen) } — मिलान जाँचिए</b>`);
+  }
+  if (r.kind === "none") {
+    meta.push(`<b>Sheet पर: ${ esc(r.nameSeen) } — बच्चा नहीं मिला</b>`);
+  }
+  if (r.dup) {
+    meta.push("<b>दो लाइनों में है</b>");
+  }
+  if (changesOf(r)) {
+    meta.push("<b>बदलेगा</b>");
+  }
+  const nameText = r.student ? studentLabel(r.student) : (r.nameSeen || "?");
+  const tag = r.handwritten ? `<span class="rv-tag">✍️ हाथ से लिखा</span>` : "";
+  const cls = ["rv-row", isFlagged(r) ? "flag" : "", r.missing ? "miss" : "", supp ? "supp" : ""].join(" ");
+  const finalCls = { present: "p", absent: "a", leave: "l", skip: "" }[r.final];
+  return `
+        <div class="${ cls }">
+            <span></span>
+            <span class="rv-name">${ esc(nameText) }${ tag }</span>
+            <select class="${ finalCls }" ${ supp ? "disabled" : "" } onchange="setFinal(${ r.uid }, this.value)">
                 <option value="present" ${ r.final === "present" ? "selected" : "" }>✓ उपस्थित</option>
                 <option value="absent" ${ r.final === "absent" ? "selected" : "" }>✗ अनुपस्थित</option>
                 <option value="leave" ${ r.final === "leave" ? "selected" : "" }>अ अवकाश</option>
                 <option value="skip" ${ r.final === "skip" ? "selected" : "" }>— छोड़ें</option>
             </select>
             <div class="rv-meta">${ meta.join(" · ") }</div>
+            ${ (r.kind !== "exact" && !r.missing) ? pickerHtml(r) : "" }
         </div>`;
-  }).join("");
+}
+
+function renderReview() {
+  if (!review) {
+    return;
+  }
+  const { ctx, rows, holiday, notes } = review;
+  const active = rows.filter(r => !isSuppressed(r));
+  const count = f => active.filter(r => r.student && r.final === f).length;
+  const flagged = active.filter(isFlagged).length;
+  const changes = rows.filter(changesOf).length;
+
+  const noteHtml = notes.map(t => `<div class="sh-msg warn">${ t }</div>`).join("");
+
+  const sections = ctx.groupBatches.map(b => {
+    const key = batchKey(b);
+    const own = rows.filter(r => sectionKeyOf(ctx, r) === key);
+    const st = holiday[key];
+    let holHtml;
+    if (st.already) {
+      holHtml = `<span class="rv-hol">🎉 ${ esc(st.already.label) } (पहले से दर्ज)</span>`;
+    } else {
+      holHtml = `<label class="rv-holchk"><input type="checkbox" ${ st.checked ? "checked" : "" } onchange="toggleHoliday('${ esc(key) }', this.checked)"> आज इस Batch की छुट्टी घोषित थी${ st.hCount ? ` (H: ${ st.hCount })` : "" }</label>`;
+    }
+    const ordered = own.filter(r => !r.missing).concat(own.filter(r => r.missing));
+    return `
+        <div class="rv-sec">
+            <div class="rv-sec-head"><b>${ esc(b.name) }</b>${ holHtml }</div>
+            ${ ordered.length ? ordered.map(rowHtml).join("") : `<div class="sh-note" style="padding:8px 10px;">इस Batch की कोई लाइन नहीं मिली।</div>` }
+        </div>`;
+  });
+  const others = rows.filter(r => sectionKeyOf(ctx, r) === "__other");
+  if (others.length) {
+    sections.push(`
+        <div class="rv-sec">
+            <div class="rv-sec-head"><b>अन्य लाइनें</b><span class="rv-hol">Batch पहचान नहीं हुई</span></div>
+            ${ others.map(rowHtml).join("") }
+        </div>`);
+  }
+
+  const canSave = rows.some(r => r.student && r.final !== "skip" && !isSuppressed(r)) ||
+    Object.keys(holiday).some(k => holiday[k].checked);
 
   document.getElementById("reviewBox").innerHTML = `
-    <h3 style="margin:18px 0 4px;">जाँच: ${ esc(ctx.batch.name) } — ${ Number(ctx.date.slice(8, 10)) } ${ esc(MONTHS[Number(ctx.date.slice(5, 7)) - 1]) }</h3>
+    <h3 style="margin:18px 0 4px;">जाँच: ${ esc(ctx.groupLabel) } — ${ Number(ctx.date.slice(8, 10)) } ${ esc(MONTHS[Number(ctx.date.slice(5, 7)) - 1]) }</h3>
     ${ noteHtml }
     <div class="rv-chips">
         <span class="rv-chip p">उपस्थित ${ count("present") }</span>
         <span class="rv-chip a">अनुपस्थित ${ count("absent") }</span>
         <span class="rv-chip l">अवकाश ${ count("leave") }</span>
-        ${ count("skip") ? `<span class="rv-chip">छोड़े ${ count("skip") }</span>` : "" }
         ${ flagged ? `<span class="rv-chip f">जाँचने लायक ${ flagged }</span>` : "" }
     </div>
-    <div class="sh-note">पीली लाइनें वो हैं जहाँ निशान खाली था, पढ़ा नहीं गया या नाम मेल नहीं खाया। ज़रूरत हो तो सही निशान चुनिए — "छोड़ें" वाले बच्चे का रिकॉर्ड नहीं बदलेगा।</div>
-    <div>${ rowsHtml }</div>
+    <div class="sh-note">पीली लाइनें वो हैं जहाँ निशान खाली था / पढ़ा नहीं गया, नाम का मिलान जाँचना है, या नाम हाथ से लिखा है। "छोड़ें" वाले बच्चे का रिकॉर्ड नहीं बदलेगा। Batch की छुट्टी वाली टिक लगाने पर उसके बच्चों की Attendance नहीं बदलेगी।</div>
+    ${ sections.join("") }
     <div class="rv-save">
-        <button class="sh-btn" id="applyBtn" onclick="applyReview()" ${ rows.some(r => r.final !== "skip") ? "" : "disabled" }>
-            ✅ Attendance सेव करें
+        <button class="sh-btn" id="applyBtn" onclick="applyReview()" ${ canSave ? "" : "disabled" }>
+            ✅ सेव करें
         </button>
-        <div class="sh-note" style="text-align:center;margin:6px 0 0;">${ changes ? `${ changes } बच्चों की स्थिति बदलेगी` : "कोई बदलाव नहीं — सब पहले जैसा ही है" }</div>
+        <div class="sh-note" style="text-align:center;margin:6px 0 0;">${ changes ? `${ changes } बच्चों की स्थिति बदलेगी` : "बच्चों की Attendance में कोई बदलाव नहीं" }</div>
     </div>`;
 }
 
-function setFinal(i, value) {
-  review.rows[i].final = value;
+function rowByUid(uid) {
+  return review.rows.find(r => r.uid === uid);
+}
+
+function setFinal(uid, value) {
+  rowByUid(uid).final = value;
+  renderReview();
+}
+
+function setStudent(uid, studentId) {
+  const r = rowByUid(uid);
+  const s = allStudents.find(x => x.id === studentId) || null;
+  r.student = s;
+  r.kind = s ? "manual" : "none";
+  r.final = s ? defaultFinal(r.mark) : "skip";
+  r.dup = false;
+  renderReview();
+}
+
+function toggleHoliday(key, checked) {
+  review.holiday[key].checked = checked;
   renderReview();
 }
 
@@ -966,29 +1460,61 @@ async function applyReview() {
   if (!review) {
     return;
   }
-  const { ctx, rows } = review;
-  const items = rows.filter(r => r.final !== "skip").map(r => ({ studentId: r.student.id, status: r.final }));
-  if (!items.length) {
+  const { ctx, rows, holiday } = review;
+  const live = rows.filter(r => !isSuppressed(r) && r.final !== "skip");
+
+  if (live.some(r => !r.student)) {
+    alert("कुछ लाइनों में बच्चा चुना नहीं गया है — बच्चा चुनिए या उसे \"छोड़ें\" पर रखिए।");
     return;
   }
+  const seenIds = new Set();
+  for (const r of live) {
+    if (seenIds.has(r.student.id)) {
+      alert(`"${ r.student.name }" दो लाइनों में है — एक को \"छोड़ें\" पर रखिए।`);
+      return;
+    }
+    seenIds.add(r.student.id);
+  }
+
+  const items = live.map(r => ({ studentId: r.student.id, batchId: r.student.batchKey, status: r.final }));
+  const holidayBatchIds = ctx.groupBatches
+    .map(b => batchKey(b))
+    .filter(k => holiday[k].checked && !holiday[k].already);
+  if (!items.length && !holidayBatchIds.length) {
+    return;
+  }
+
   const btn = document.getElementById("applyBtn");
   btn.disabled = true;
   try {
     const res = await fetch("/api/attendance/sheet-apply", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ date: ctx.date, batchId: batchKey(ctx.batch), items })
+      body: JSON.stringify({ date: ctx.date, items, holidayBatchIds })
     });
     const data = await res.json();
     if (!data.success) {
       throw new Error(data.message || "failed");
+    }
+    // सेव हुई छुट्टी तुरंत अगली बार की जाँच में दिखे
+    if (holidayBatchIds.length) {
+      try {
+        const cfg = await fetch("/api/attendance/config").then(r => r.json());
+        festivals = cfg.holidays || festivals;
+      } catch (error) {
+        /* ignore */
+      }
     }
     document.getElementById("reviewBox").innerHTML = "";
     review = null;
     photos = [];
     renderThumbs();
     document.getElementById("manualText").value = "";
-    setMsg(`✅ सेव हो गया — उपस्थित ${ data.present }, अनुपस्थित ${ data.absent }, अवकाश ${ data.leave }। <a href="/attendance.html">Attendance पेज देखें</a>`, "ok");
+    const parts = [`उपस्थित ${ data.present }`, `अनुपस्थित ${ data.absent }`, `अवकाश ${ data.leave }`];
+    if (data.holidaysAdded) {
+      parts.push(`${ data.holidaysAdded } Batch की छुट्टी दर्ज`);
+    }
+    setMsg(`✅ सेव हो गया — ${ parts.join(", ") }। <a href="/attendance.html">Attendance पेज देखें</a>`, "ok");
     window.scrollTo({ top: 0, behavior: "smooth" });
   } catch (error) {
     btn.disabled = false;
