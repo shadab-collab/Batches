@@ -431,6 +431,65 @@
         color:#3949ab;
         margin-left:4px
     }
+
+    .muted{ color:#777; font-size:12.5px; font-weight:400 }
+
+    .nm-rost{
+        margin:8px 0;
+        padding:8px 10px;
+        border:1px solid #e3e3e3;
+        border-radius:10px
+    }
+
+    .nm-chip{
+        display:inline-block;
+        margin:3px 4px 0 0;
+        padding:3px 9px;
+        border-radius:999px;
+        background:#f3f4f6;
+        font-size:13px
+    }
+
+    .nm-chip.dup{
+        background:#e8eaf6;
+        color:#283593;
+        font-weight:600
+    }
+
+    .nm-row{
+        display:flex;
+        flex-wrap:wrap;
+        align-items:center;
+        gap:4px 10px;
+        padding:9px 10px;
+        border-bottom:1px solid #eee;
+        font-size:15px
+    }
+
+    .nm-row input{
+        width:20px;
+        height:20px
+    }
+
+    .nm-row.on .nm-w{
+        font-weight:700
+    }
+
+    .nm-row.flag{
+        background:#fffbea
+    }
+
+    .nm-tag{
+        flex-basis:100%;
+        padding-left:30px;
+        font-size:12px;
+        color:#777
+    }
+
+    details.rv-sec > summary{
+        cursor:pointer;
+        list-style:none
+    }
 </style>
 </head>
 <body>
@@ -440,12 +499,48 @@
 <div class="sh-toolbar no-print">
     <a class="sh-back" href="/attendance.html">← Attendance</a>
     <div class="sh-tabs">
-        <button class="sh-tab on" id="tabPrint" onclick="showTab('print')">🖨️ Sheet प्रिंट</button>
+        <button class="sh-tab on" id="tabNames" onclick="showTab('names')">📝 कॉपी से हाज़िरी</button>
+        <button class="sh-tab" id="tabPrint" onclick="showTab('print')">🖨️ Sheet प्रिंट</button>
         <button class="sh-tab" id="tabUpload" onclick="showTab('upload')">📷 Sheet Upload</button>
     </div>
 </div>
 
 <div id="status" class="no-print" style="text-align:center;color:#777;padding:30px 10px;">लोड हो रहा है...</div>
+
+<!-- =====================  कॉपी से हाज़िरी (नाम वाला तरीका)  ===================== -->
+<div class="sh-section no-print" id="secNames" style="display:none;">
+    <div class="sh-note">
+        <b>कैसे:</b> कॉपी में हर Batch के ऊपर उसका नाम लिखिए (जैसे <b>Batch 1</b>) और आए हुए बच्चे उसके नीचे सिर्फ़ अपना नाम <b>CAPITAL अक्षरों</b> में लिखें।
+        शाम को सारे पन्नों की फोटो और नीचे वाला Prompt Gemini ऐप में डालिए, उसका जवाब यहाँ चिपकाइए — जिनका नाम मिला वे उपस्थित, बाकी अनुपस्थित।
+        अवकाश / अचानक छुट्टी आप बाद में Attendance पेज से लगाइए।
+    </div>
+
+    <div class="sh-ctl">
+        <label>तारीख
+            <input type="date" id="nmDate" onchange="resetNames()">
+        </label>
+    </div>
+    <div class="sh-ctl">
+        <button class="sh-btn" onclick="copyNamesPrompt()">📋 Gemini का Prompt कॉपी करें</button>
+        <button class="sh-btn light" onclick="toggleRoster()">👥 नाम सूची देखें</button>
+    </div>
+    <div id="nmMsg"></div>
+
+    <div id="rosterBox" style="display:none;"></div>
+
+    <details class="sh-manual">
+        <summary>Prompt देखें (कॉपी न हो तो यहाँ से लें)</summary>
+        <textarea id="nmPromptBox" readonly></textarea>
+    </details>
+
+    <div class="sh-manual" style="border-style:solid;">
+        <b style="font-size:14px;">Gemini का जवाब यहाँ चिपकाइए</b>
+        <textarea id="nmText" placeholder="Batch 1&#10;ZISHAN&#10;RAHUL II&#10;Batch 2&#10;..."></textarea>
+        <button class="sh-btn" onclick="applyNames()">नतीजा लगाएँ</button>
+    </div>
+
+    <div id="nmReview"></div>
+</div>
 
 <!-- =====================  SHEET PRINT  ===================== -->
 <div class="sh-section on" id="secPrint" style="display:none;">
@@ -684,16 +779,23 @@ async function init() {
     document.getElementById("scanBtn").disabled = true;
   }
 
-  showTab("print");
+  const nmDate = document.getElementById("nmDate");
+  nmDate.max = today;
+  nmDate.value = today;
+  buildNameRoster();
+
+  showTab("names");
   renderSheets();
 }
 
 function showTab(which) {
-  const isPrint = which === "print";
-  document.getElementById("secPrint").style.display = isPrint ? "block" : "none";
-  document.getElementById("secUpload").style.display = isPrint ? "none" : "block";
-  document.getElementById("tabPrint").classList.toggle("on", isPrint);
-  document.getElementById("tabUpload").classList.toggle("on", !isPrint);
+  const map = { names: "secNames", print: "secPrint", upload: "secUpload" };
+  Object.keys(map).forEach(k => {
+    document.getElementById(map[k]).style.display = k === which ? "block" : "none";
+  });
+  document.getElementById("tabNames").classList.toggle("on", which === "names");
+  document.getElementById("tabPrint").classList.toggle("on", which === "print");
+  document.getElementById("tabUpload").classList.toggle("on", which === "upload");
 }
 
 /* =====================================================
@@ -1521,6 +1623,440 @@ async function applyReview() {
     alert("सेव नहीं हो सका। इंटरनेट चेक करके दोबारा कोशिश करें।");
   }
 }
+
+/* =====================================================
+   कॉपी से हाज़िरी (नाम वाला तरीका)
+   कॉपी में Batch के नीचे बच्चे अपना नाम CAPITAL में लिखते हैं → फोटो + Prompt Gemini ऐप में →
+   जवाब यहाँ चिपकाइए → जिनका नाम मिला वे उपस्थित। एक Batch में एक ही नाम के दो बच्चे हों तो
+   उनके नाम के आगे अपने-आप I, II, III जुड़ता है (जैसे RAHUL I, RAHUL II)।
+===================================================== */
+
+let nmRoster = [];   // [{ batch, bi, key, list:[{ u, id, name, identity, write, nw, nb, dup, batchKey, bi }] }]
+let nmAll = [];      // सारे बच्चे, एक सूची में
+let nm = null;       // जाँच-स्क्रीन की स्थिति
+
+function toRoman(n) {
+  const map = [[1000, "M"], [900, "CM"], [500, "D"], [400, "CD"], [100, "C"], [90, "XC"], [50, "L"], [40, "XL"], [10, "X"], [9, "IX"], [5, "V"], [4, "IV"], [1, "I"]];
+  let out = "";
+  for (const [v, sym] of map) {
+    while (n >= v) {
+      out += sym;
+      n -= v;
+    }
+  }
+  return out;
+}
+
+function buildNameRoster() {
+  let u = 0;
+  nmRoster = batches.map((b, bi) => {
+    const studs = b.students || [];
+    const groups = new Map();
+    studs.forEach(s => {
+      const k = normName(s.name);
+      if (!groups.has(k)) {
+        groups.set(k, []);
+      }
+      groups.get(k).push(s);
+    });
+    const list = studs.map(s => {
+      const g = groups.get(normName(s.name));
+      const base = String(s.name || "").trim().replace(/\s+/g, " ").toUpperCase();
+      const write = g.length > 1 ? `${ base } ${ toRoman(g.indexOf(s) + 1) }` : base;
+      return {
+        u: u++,
+        id: s.id,
+        name: s.name,
+        identity: s.identity || "",
+        write,
+        nw: normName(write),
+        nb: normName(s.name),
+        dup: g.length > 1,
+        batchKey: batchKey(b),
+        bi
+      };
+    });
+    return { batch: b, bi, key: batchKey(b), list };
+  }).filter(r => r.list.length);
+  nmAll = nmRoster.reduce((all, r) => all.concat(r.list), []);
+}
+
+function nmSetMsg(text, kind) {
+  document.getElementById("nmMsg").innerHTML = text ? `<div class="sh-msg ${ kind || "" }">${ text }</div>` : "";
+}
+
+function resetNames() {
+  nm = null;
+  document.getElementById("nmReview").innerHTML = "";
+  nmSetMsg("");
+}
+
+function toggleRoster() {
+  const box = document.getElementById("rosterBox");
+  if (box.style.display === "block") {
+    box.style.display = "none";
+    return;
+  }
+  box.innerHTML = nmRoster.map(r => {
+    const names = r.list.map(x => {
+      const hint = x.dup && x.identity ? ` <small>(${ esc(x.identity) })</small>` : "";
+      return `<span class="nm-chip ${ x.dup ? "dup" : "" }">${ esc(x.write) }${ hint }</span>`;
+    }).join("");
+    return `<div class="nm-rost"><b>${ esc(r.batch.name) }</b> <span class="muted">(${ r.list.length })</span><div>${ names }</div></div>`;
+  }).join("") + `<div class="sh-note">नीले चिह्न वाले नाम एक ही Batch में दो-दो बार हैं — उन बच्चों से नाम के साथ रोमन अंक लिखवाइए (जैसे RAHUL I, RAHUL II)। कौन-सा बच्चा I और कौन-सा II है, यह नाम के साथ कोष्ठक में लिखी "पहचान" से देख लें।</div>`;
+  box.style.display = "block";
+}
+
+function buildNamesPrompt(date) {
+  const [y, m, d] = date.split("-").map(Number);
+  const lines = [];
+  nmRoster.forEach(r => {
+    lines.push(r.batch.name);
+    r.list.forEach(x => lines.push(x.write));
+  });
+  return [
+    "You are helping with attendance for a coaching class. The attached photos are pages of a notebook.",
+    `Attendance date: ${ d } ${ MONTHS[m - 1] } ${ y }.`,
+    "Each section of the notebook starts with a heading such as \"Batch 2\". Under a heading, every student who was PRESENT that day wrote his or her own name in CAPITAL letters, one name per line. The handwriting may be messy or cursive.",
+    "",
+    "Below is the official list of students of every batch, written exactly the way each name must be output. Some names end with a Roman numeral (I, II, III): that numeral is part of the name and tells apart students who share the same name in the same batch.",
+    "",
+    ...lines,
+    "",
+    "Rules:",
+    "1. Read every name written under every batch heading in the photos.",
+    "2. For each written name, output the official name from THAT batch's list that matches it best. Use the list to correct spelling and handwriting mistakes.",
+    "3. If a written name does not clearly match anyone in that batch's list, output it as \"?? \" followed by the name exactly as you read it (use \"?? ???\" if it cannot be read at all). Never guess a different student just to fill a name.",
+    "4. If the same student is written more than once under the same batch, output the name only once.",
+    "5. Output only students whose names are actually written in the notebook. Do NOT output names from the list that you did not see in the photos.",
+    "6. Output format, exactly and nothing else (no numbering, no bullets, no explanation, no table): the batch heading on its own line, then one name per line under it. Use the batch headings exactly as they appear in the official list. Leave out a batch that has no names written.",
+    "",
+    "Example of the expected output:",
+    "Batch 1",
+    "ZISHAN",
+    "RAHUL II",
+    "Batch 2",
+    "?? SAMEER KHN"
+  ].join("\n");
+}
+
+async function copyNamesPrompt() {
+  const date = document.getElementById("nmDate").value;
+  if (!date) {
+    nmSetMsg("पहले तारीख चुनिए।", "warn");
+    return;
+  }
+  if (!nmRoster.length) {
+    nmSetMsg("किसी Batch में बच्चे नहीं हैं।", "warn");
+    return;
+  }
+  const text = buildNamesPrompt(date);
+  document.getElementById("nmPromptBox").value = text;
+  try {
+    await navigator.clipboard.writeText(text);
+    nmSetMsg("Prompt कॉपी हो गया — अब Gemini ऐप खोलकर कॉपी के पन्नों की फोटो के साथ चिपकाइए।", "ok");
+  } catch (error) {
+    nmSetMsg("कॉपी नहीं हो सका — ऊपर \"Prompt देखें\" खोलकर वहाँ से कॉपी कर लीजिए।", "warn");
+    document.querySelector("#secNames details").open = true;
+  }
+}
+
+/* ---------- Gemini का जवाब पढ़ना ---------- */
+
+function findHeadingBatch(line) {
+  const n = normName(line.replace(/[:：]+\s*$/, ""));
+  if (!n) {
+    return null;
+  }
+  return nmRoster.find(r => normName(r.batch.name) === n) || null;
+}
+
+function parseNamesResult(text) {
+  const entries = [];
+  let current = null;
+  text.split(/\r?\n/).forEach(raw => {
+    let line = raw.replace(/[*`#>]/g, "").trim();
+    line = line.replace(/^[-•]\s*/, "").replace(/^\d+[.)]\s+/, "").trim();
+    if (!line) {
+      return;
+    }
+    if (line.includes("|")) {
+      const parts = line.split("|").map(p => p.trim());
+      const hb = findHeadingBatch(parts[0]);
+      if (hb && parts[1]) {
+        current = hb;
+        line = parts.slice(1).join(" ").trim();
+      }
+    }
+    const heading = findHeadingBatch(line);
+    if (heading) {
+      current = heading;
+      return;
+    }
+    const unknown = /^\?\?/.test(line);
+    const textOnly = line.replace(/^\?+\s*/, "").trim();
+    entries.push({ roster: current, text: textOnly, unknown });
+  });
+  return entries;
+}
+
+function nmBest(n, candidates) {
+  const scored = candidates
+    .map(x => ({ x, sc: Math.max(sim(n, x.nw), sim(n, x.nb)) }))
+    .sort((a, b) => b.sc - a.sc);
+  return { best: scored[0] || null, second: scored[1] || null };
+}
+
+/* एक लिखे हुए नाम को बच्चे से मिलाना */
+function nmMatch(entry) {
+  const n = normName(entry.text);
+  const own = entry.roster ? entry.roster.list : [];
+  if (!n) {
+    return { kind: "none", student: null };
+  }
+  if (!entry.unknown) {
+    const exact = own.filter(x => x.nw === n);
+    if (exact.length === 1) {
+      return { kind: "exact", student: exact[0] };
+    }
+  }
+  // "RAHUL" लिखा पर Batch में RAHUL I और RAHUL II दोनों हैं
+  const sameBase = own.filter(x => x.nb === n);
+  if (sameBase.length > 1) {
+    return { kind: "ambig", student: null, candidates: sameBase.map(x => x.u) };
+  }
+  if (sameBase.length === 1) {
+    return { kind: "fuzzy", student: sameBase[0] };
+  }
+  const inOwn = nmBest(n, own);
+  if (inOwn.best && inOwn.best.sc >= 0.8 && (!inOwn.second || inOwn.best.sc - inOwn.second.sc >= 0.06)) {
+    return { kind: "fuzzy", student: inOwn.best.x };
+  }
+  // दूसरे Batch का बच्चा (Batch बदला हो, या गलत जगह लिखा)
+  const exactAll = nmAll.filter(x => x.nw === n || (x.nb === n && !x.dup));
+  if (exactAll.length === 1) {
+    return { kind: "other", student: exactAll[0] };
+  }
+  const inAll = nmBest(n, nmAll);
+  if (inAll.best && inAll.best.sc >= 0.85 && (!inAll.second || inAll.best.sc - inAll.second.sc >= 0.06)) {
+    return { kind: "other", student: inAll.best.x };
+  }
+  return { kind: "none", student: null };
+}
+
+async function applyNames() {
+  const date = document.getElementById("nmDate").value;
+  if (!date) {
+    nmSetMsg("पहले तारीख चुनिए।", "warn");
+    return;
+  }
+  const entries = parseNamesResult(document.getElementById("nmText").value);
+  if (!entries.length) {
+    nmSetMsg("जवाब में कोई नाम नहीं मिला — Gemini का पूरा जवाब चिपकाइए।", "err");
+    return;
+  }
+  nmSetMsg("");
+  let onRes;
+  try {
+    onRes = await fetch(`/api/attendance/on/${ date }`).then(r => r.json());
+  } catch (error) {
+    nmSetMsg("आज की Attendance लोड नहीं हो सकी। इंटरनेट चेक करें।", "err");
+    return;
+  }
+  const presentSet = new Set(onRes.success ? onRes.studentIds : []);
+  const leaveSet = new Set(onRes.success ? (onRes.leaveIds || []) : []);
+  const current = {};
+  nmAll.forEach(x => {
+    current[x.u] = presentSet.has(x.id) ? "present" : (leaveSet.has(x.id) ? "leave" : "none");
+  });
+
+  const exactU = new Set();
+  const issues = [];
+  entries.forEach((e, i) => {
+    const m = nmMatch(e);
+    if (m.kind === "exact") {
+      exactU.add(m.student.u);
+      return;
+    }
+    issues.push({
+      uid: i,
+      text: e.text || "???",
+      batchName: e.roster ? e.roster.batch.name : "Batch पहचान नहीं हुई",
+      kind: m.kind,
+      candidates: m.candidates || null,
+      chosen: m.student ? m.student.u : null
+    });
+  });
+
+  nm = { date, exactU, issues, override: {}, current };
+  renderNames();
+  document.getElementById("nmReview").scrollIntoView({ behavior: "smooth", block: "start" });
+}
+
+/* ---------- जाँच-स्क्रीन ---------- */
+
+function nmFound(u) {
+  return nm.exactU.has(u) || nm.issues.some(i => i.chosen === u);
+}
+
+function nmChecked(x) {
+  if (nm.override[x.u] !== undefined) {
+    return nm.override[x.u];
+  }
+  return nmFound(x.u) || nm.current[x.u] === "present";
+}
+
+const NM_KIND_TEXT = {
+  fuzzy: "स्पेलिंग मिलती-जुलती — जाँचिए",
+  ambig: "एक ही नाम के दो बच्चे — कौन?",
+  other: "दूसरे Batch का बच्चा — जाँचिए",
+  none: "बच्चा पहचाना नहीं गया"
+};
+
+function nmIssueHtml(issue) {
+  const pool = issue.candidates
+    ? issue.candidates.map(u => nmAll[u])
+    : nmAll.slice().sort((a, b) => a.write.localeCompare(b.write));
+  const opts = pool.map(x => `<option value="${ x.u }" ${ issue.chosen === x.u ? "selected" : "" }>${ esc(x.write) } — ${ esc(batches[x.bi].name) }${ x.identity ? ` (${ esc(x.identity) })` : "" }</option>`).join("");
+  return `
+        <div class="rv-row flag" style="grid-template-columns:1fr;">
+            <div class="rv-name">लिखा: <b>${ esc(issue.text) }</b> <span class="muted">(${ esc(issue.batchName) } के नीचे)</span></div>
+            <div class="rv-meta" style="grid-column:1;"><b>${ NM_KIND_TEXT[issue.kind] || "" }</b></div>
+            <select class="rv-pick" style="grid-column:1;" onchange="nmPick(${ issue.uid }, this.value)">
+                <option value="">— कोई नहीं (छोड़ें) —</option>${ opts }
+            </select>
+        </div>`;
+}
+
+function nmRowHtml(x) {
+  const checked = nmChecked(x);
+  const found = nmFound(x.u);
+  const cur = nm.current[x.u];
+  const tags = [];
+  if (found) {
+    tags.push("✓ कॉपी में मिला");
+  }
+  if (cur === "present") {
+    tags.push(found ? "ऐप में भी उपस्थित" : "ऐप में पहले से उपस्थित (कॉपी में नहीं दिखा)");
+  }
+  if (cur === "leave") {
+    tags.push(found ? "ऐप में अवकाश था — उपस्थित हो जाएगा" : "ऐप में अवकाश");
+  }
+  const flag = (cur === "present" && !found) || (cur === "leave" && found);
+  return `
+        <label class="nm-row ${ flag ? "flag" : "" } ${ checked ? "on" : "" }">
+            <input type="checkbox" ${ checked ? "checked" : "" } onchange="nmToggle(${ x.u }, this.checked)">
+            <span class="nm-w">${ esc(x.write) }</span>
+            ${ x.identity && x.dup ? `<span class="muted">(${ esc(x.identity) })</span>` : "" }
+            ${ tags.length ? `<span class="nm-tag">${ esc(tags.join(" · ")) }</span>` : "" }
+        </label>`;
+}
+
+function nmPlan() {
+  const items = [];
+  nmAll.forEach(x => {
+    const eff = nmChecked(x);
+    const cur = nm.current[x.u];
+    if (eff && cur !== "present") {
+      items.push({ studentId: x.id, batchId: x.batchKey, status: "present" });
+    } else if (!eff && cur === "present" && nm.override[x.u] === false) {
+      items.push({ studentId: x.id, batchId: x.batchKey, status: "absent" });
+    }
+  });
+  return items;
+}
+
+function renderNames() {
+  if (!nm) {
+    return;
+  }
+  const total = nmAll.length;
+  const presentNow = nmAll.filter(nmChecked).length;
+  const pending = nm.issues.filter(i => !i.chosen).length;
+  const items = nmPlan();
+  const adds = items.filter(i => i.status === "present").length;
+  const removes = items.length - adds;
+
+  const issuesHtml = nm.issues.length
+    ? `<div class="rv-sec"><div class="rv-sec-head"><b>⚠️ जाँचने लायक नाम (${ nm.issues.length })</b></div>${ nm.issues.map(nmIssueHtml).join("") }</div>`
+    : "";
+
+  const sections = nmRoster.map(r => {
+    const inBatch = r.list.filter(nmChecked).length;
+    return `
+        <details class="rv-sec" open>
+            <summary class="rv-sec-head"><b>${ esc(r.batch.name) }</b><span class="muted">उपस्थित ${ inBatch } / ${ r.list.length }</span></summary>
+            ${ r.list.map(nmRowHtml).join("") }
+        </details>`;
+  }).join("");
+
+  document.getElementById("nmReview").innerHTML = `
+    <h3 style="margin:18px 0 4px;">जाँच — ${ Number(nm.date.slice(8, 10)) } ${ esc(MONTHS[Number(nm.date.slice(5, 7)) - 1]) }</h3>
+    <div class="rv-chips">
+        <span class="rv-chip p">उपस्थित ${ presentNow }</span>
+        <span class="rv-chip a">अनुपस्थित ${ total - presentNow }</span>
+        ${ nm.issues.length ? `<span class="rv-chip f">जाँचने लायक ${ nm.issues.length }${ pending ? ` (बिना चुने ${ pending })` : "" }</span>` : "" }
+    </div>
+    <div class="sh-note">टिक वाले बच्चे उपस्थित होंगे, बिना टिक वाले अनुपस्थित रहेंगे (जिनका अवकाश/छुट्टी बाद में आप खुद लगाएँगे)। गलत टिक हो तो हटा/लगा दीजिए।</div>
+    ${ issuesHtml }
+    ${ sections }
+    <div class="rv-save">
+        <button class="sh-btn" id="nmSaveBtn" onclick="nmSave()" ${ items.length ? "" : "disabled" }>✅ हाज़िरी सेव करें</button>
+        <div class="sh-note" style="text-align:center;margin:6px 0 0;">${ items.length ? `${ adds } बच्चे उपस्थित दर्ज होंगे${ removes ? `, ${ removes } की उपस्थिति हटेगी` : "" }` : "कोई बदलाव नहीं — सब पहले जैसा ही है" }</div>
+    </div>`;
+}
+
+function nmToggle(u, checked) {
+  nm.override[u] = checked;
+  renderNames();
+}
+
+function nmPick(uid, value) {
+  const issue = nm.issues.find(i => i.uid === uid);
+  const prev = issue.chosen;
+  issue.chosen = value === "" ? null : Number(value);
+  // पुराना चुना बच्चा अब कहीं नहीं मिला तो उसका हाथ से किया बदलाव भी हटाओ
+  if (prev !== null && prev !== issue.chosen) {
+    delete nm.override[prev];
+  }
+  if (issue.chosen !== null) {
+    delete nm.override[issue.chosen];
+  }
+  renderNames();
+}
+
+async function nmSave() {
+  if (!nm) {
+    return;
+  }
+  const items = nmPlan();
+  if (!items.length) {
+    return;
+  }
+  const btn = document.getElementById("nmSaveBtn");
+  btn.disabled = true;
+  try {
+    const res = await fetch("/api/attendance/sheet-apply", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ date: nm.date, items, holidayBatchIds: [] })
+    });
+    const data = await res.json();
+    if (!data.success) {
+      throw new Error(data.message || "failed");
+    }
+    document.getElementById("nmReview").innerHTML = "";
+    document.getElementById("nmText").value = "";
+    nm = null;
+    const extra = data.absent ? `, ${ data.absent } की उपस्थिति हटाई` : "";
+    nmSetMsg(`✅ सेव हो गया — ${ data.present } बच्चे उपस्थित${ extra }। अब अवकाश / अचानक छुट्टी हो तो <a href="/attendance.html">Attendance पेज</a> से लगा दीजिए।`, "ok");
+    window.scrollTo({ top: 0, behavior: "smooth" });
+  } catch (error) {
+    btn.disabled = false;
+    alert("सेव नहीं हो सका। इंटरनेट चेक करके दोबारा कोशिश करें।");
+  }
+}
+
 
 init();
 </script>
