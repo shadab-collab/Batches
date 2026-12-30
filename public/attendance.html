@@ -159,6 +159,19 @@
         background:#e8f5e9
     }
 
+    /* अभी चल रहा Batch */
+    .att-card.att-now{
+        border:2px solid #2e7d32;
+        box-shadow:0 0 0 3px rgba(46,125,50,.18)
+    }
+
+    .att-now-tag{
+        margin-top:5px;
+        font-size:12px;
+        font-weight:700;
+        color:#2e7d32
+    }
+
     .att-holiday-banner{
         background:#fff4e5;
         color:#b45309;
@@ -455,7 +468,7 @@
     <div class="att-modebar">
         <span class="att-mode-label on" id="lblCount">गिनती देखें</span>
         <label class="att-switch">
-            <input type="checkbox" id="modeSwitch" onchange="onModeChange()">
+            <input type="checkbox" id="modeSwitch" autocomplete="off" onchange="onModeChange()">
             <span class="att-slider"></span>
         </label>
         <span class="att-mode-label" id="lblMark">Attendance लगाएं</span>
@@ -508,6 +521,7 @@ let presentSet = new Set();  // चुनी हुई तारीख पर Pr
 let leaveSet = new Set();    // चुनी हुई तारीख पर अवकाश (बोलकर छुट्टी) वाले studentId
 let monthCounts = {};        // studentId -> इस महीने की Present-गिनती
 let markMode = false;
+let nowBatches = [];         // अभी चल रहे Batch के index (सिर्फ़ आज की तारीख पर)
 
 /* ---------- helpers ---------- */
 
@@ -618,6 +632,73 @@ async function loadDay() {
   monthCounts = cntRes.success ? cntRes.counts : {};
 }
 
+/* ---------- अभी चल रहा Batch ----------
+   Batch का सिर्फ़ शुरू होने का समय सेव होता है, इसलिए हर Batch को RUNNING_BATCH_MINUTES मिनट का
+   मानते हैं (3 से 4 बजे वाला Batch = 60 मिनट)। कोई Batch न चल रहा हो और अगला 30 मिनट के अंदर
+   शुरू होने वाला हो तो वही दिखता है। आज जिस Batch की छुट्टी है उसे छोड़ देते हैं। */
+const RUNNING_BATCH_MINUTES = 60;
+const UPCOMING_BATCH_MINUTES = 30;
+
+function minutesOfTime(t) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(String(t || ""));
+  return m ? Number(m[1]) * 60 + Number(m[2]) : null;
+}
+
+function runningBatchIndexes() {
+  const now = new Date();
+  const cur = now.getHours() * 60 + now.getMinutes();
+  const today = todayISO();
+  const timed = [];
+  batches.forEach((b, i) => {
+    const t = minutesOfTime(b.time);
+    if (t !== null && !holidayInfo(b, today)) {
+      timed.push({ i, t });
+    }
+  });
+  const running = timed.filter(x => x.t <= cur && cur < x.t + RUNNING_BATCH_MINUTES);
+  let pick = running;
+  if (!pick.length) {
+    pick = timed.filter(x => x.t > cur && x.t - cur <= UPCOMING_BATCH_MINUTES);
+  }
+  if (!pick.length) {
+    return [];
+  }
+  // एक से ज़्यादा हों तो सबसे हाल में शुरू हुआ (या सबसे पास वाला) समय; उसी समय के सभी Batch
+  const target = running.length ? Math.max(...pick.map(x => x.t)) : Math.min(...pick.map(x => x.t));
+  return pick.filter(x => x.t === target).map(x => x.i);
+}
+
+function scrollToRunningBatch() {
+  if (selectedDate !== todayISO() || !nowBatches.length) {
+    return;
+  }
+  const card = document.querySelector(`.att-card[data-bi="${ nowBatches[0] }"]`);
+  if (!card) {
+    return;
+  }
+  const bar = document.querySelector(".att-toolbar");
+  card.style.scrollMarginTop = ((bar ? bar.offsetHeight : 0) + 8) + "px";
+  card.scrollIntoView({ behavior: "smooth", block: "start", inline: "center" });
+}
+
+/* पेज खुलने पर हमेशा "Attendance लगाएं" मोड रहे — हरा स्विच चालू। "गिनती देखें" के लिए आप खुद स्विच बंद करें */
+function setDefaultMarkMode() {
+  const sw = document.getElementById("modeSwitch");
+  sw.checked = true;
+  markMode = true;
+  document.getElementById("lblCount").classList.remove("on");
+  document.getElementById("lblMark").classList.add("on");
+  document.getElementById("markHint").style.display = "";
+}
+
+window.addEventListener("pageshow", e => {
+  // Back दबाने पर पुराना पेज (cache से) लौटे तो भी Attendance लगाएं मोड
+  if (e.persisted && batches.length) {
+    setDefaultMarkMode();
+    renderGrid();
+  }
+});
+
 async function init() {
   const status = document.getElementById("status");
   try {
@@ -626,6 +707,7 @@ async function init() {
     await loadConfig();
     renderFestPick();
 
+    setDefaultMarkMode();
     selectedDate = todayISO();
     const input = document.getElementById("dateInput");
     input.max = selectedDate;
@@ -634,6 +716,7 @@ async function init() {
     await loadDay();
     status.style.display = "none";
     renderAll();
+    setTimeout(scrollToRunningBatch, 150);
   } catch (error) {
     status.textContent = "लोड नहीं हो सका। इंटरनेट चेक करके पेज दुबारा खोलें।";
   }
@@ -675,8 +758,9 @@ function shiftDay(n) {
   changeDate(next);
 }
 
-function goToday() {
-  changeDate(todayISO());
+async function goToday() {
+  await changeDate(todayISO());
+  setTimeout(scrollToRunningBatch, 100);
 }
 
 function onModeChange() {
@@ -742,10 +826,11 @@ function cardHTML(bi) {
     : "";
 
   return `
-    <div class="batch att-card" data-bi="${ bi }">
+    <div class="batch att-card ${ nowBatches.includes(bi) ? "att-now" : "" }" data-bi="${ bi }">
         <div class="batch-head">
             <div class="batch-name">${ esc(batch.name) }</div>
             <div class="batch-time">${ formatTime(batch.time) }</div>
+            ${ nowBatches.includes(bi) ? `<div class="att-now-tag">🕒 अभी चल रहा</div>` : "" }
             ${ tools }
         </div>
         ${ holiday ? `<div class="att-holiday-banner">🎉 ${ esc(holiday.label) }${ presentNow ? ` · उपस्थित बच्चे: ${ presentNow }` : "" }</div>` : "" }
@@ -789,6 +874,7 @@ function renderSummary() {
 }
 
 function renderGrid() {
+  nowBatches = selectedDate === todayISO() ? runningBatchIndexes() : [];
   renderSummary();
   const grid = document.getElementById("attGrid");
   if (!batches.length) {
